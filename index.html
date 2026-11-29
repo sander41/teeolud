@@ -85,7 +85,6 @@
     text-transform: uppercase; margin-bottom: 8px;
   }
   .input-row { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-  .origin-wrap { display: flex; gap: 8px; }
   .route-input {
     flex: 1; min-width: 0; width: 100%;
     background: var(--bg); border: 1px solid var(--border); color: var(--text);
@@ -217,6 +216,7 @@
     opacity: 0; visibility: hidden;
     transition: transform 0.25s, opacity 0.25s, visibility 0.25s;
   }
+  #toast.ok { background: var(--accent); }
   #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; visibility: visible; }
 
   .leaflet-popup-content { font-family: 'Nunito', Arial, Helvetica, sans-serif; font-size: 13px; }
@@ -235,6 +235,10 @@
     border: 1px solid var(--border); border-radius: 8px; font-size: 14px; color: var(--muted);
     background: var(--bg); cursor: pointer; user-select: none;
   }
+  .log-btn {
+    width: 100%; margin-top: 10px; min-height: 40px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--muted); font-family: inherit; font-size: 14px; cursor: pointer;
+  }
   .sim-toggle input { width: 20px; height: 20px; accent-color: var(--accent); }
 
   /* ───────── Driving mode — design B (fixed layout, no scrolling, no animation) ───────── */
@@ -249,7 +253,8 @@
     display: none;
     grid-template-columns: minmax(0, 1fr);
     /* blocks in the top two thirds, debug panel in the bottom third */
-    grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto auto minmax(0, 1.9fr);
+    /* top row (weather | sign), two one-line warnings, two stations, bar, stop, log */
+    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.36fr) minmax(0, 0.36fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto auto minmax(0, 1.3fr);
     gap: 8px;
     gap: 10px; overflow: hidden;
     padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
@@ -274,6 +279,12 @@
   .d-band .b-det   { grid-column: 1; grid-row: 3; margin-top: 4px; }
   .d-band .b-temp  { grid-column: 2; grid-row: 2 / span 2; font-weight: 800; text-align: right; align-self: end; line-height: 1; }
   .d-band.no-word .b-word { display: none; }
+  /* short quiet rows (small phones): status word moves up beside the distance */
+  .d-band.tight .b-word { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .d-band.tight .b-word .b-wtext { flex: 0 1 auto; }
+  .d-band.tight .b-dist { grid-row: 1; }
+  .d-band.tight .b-det  { grid-row: 2; }
+  .d-band.tight .b-temp { grid-row: 2; }
   /* Full colour: top block only */
   .b-ice   { background: #C2352B; color: #FFFFFF; }
   .b-ice .b-det { color: #FFE1DB; }
@@ -287,6 +298,36 @@
   .b-quiet.q-warn .b-word { color: var(--q-warn); }
   .b-quiet.q-none .b-word { color: var(--q-none); }
   .b-empty { background: transparent; border: 1px dashed var(--line); color: var(--fg3); }
+  /* Top row: compact weather card | current electronic sign */
+  .d-toprow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; min-height: 0; }
+  .d-toprow > * { min-width: 0; min-height: 0; }
+  #d-band0 { padding: 8px 11px; }
+  #d-band0 .b-temp { grid-row: 2; align-self: center; }
+  #d-band0 .b-det { grid-column: 1 / span 2; margin-top: 2px; }
+  .d-sign {
+    border: 1px solid var(--line); border-radius: 24px; padding: 6px 8px; overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;
+  }
+  .s-limit {
+    border-radius: 50%; border: 5px solid #C2352B; background: #F4F1EA; color: #1A1D22;
+    font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .s-limit.off { display: none; }
+  .s-warn { width: 100%; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 0.25em; }
+  .s-warn svg { width: 1em; height: 1em; flex-shrink: 0; }
+  .s-cap { color: var(--fg3); font-size: 13px; white-space: nowrap; }
+  /* One-line warnings ahead */
+  .d-line {
+    border: 1px solid var(--line); border-radius: 14px; padding: 0 12px; overflow: hidden;
+    display: flex; align-items: center; gap: 8px; color: var(--fg2);
+  }
+  .d-line.empty { border-style: dashed; color: var(--fg3); }
+  .d-line .l-ico svg { width: 1em; height: 1em; display: block; }
+  .d-line .l-txt { flex: 1; min-width: 0; font-weight: 800; }
+  .d-line .l-km { font-weight: 800; white-space: nowrap; color: var(--fg); }
+  .w-ice  { color: var(--q-ice); }
+  .w-warn { color: var(--q-warn); }
+  .w-waze { color: var(--fg2); }
   .d-bar { display: flex; align-items: center; gap: 12px; color: var(--fg3); }
   .d-theme {
     width: 52px; height: 52px; flex-shrink: 0; border-radius: 26px; border: none;
@@ -305,6 +346,14 @@
     font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; color: var(--fg3);
     font-variant-numeric: tabular-nums;
   }
+  .d-debug .lg { white-space: nowrap; overflow: hidden; }
+  .d-debug .lg.c { padding-left: 9ch; color: var(--fg3); }
+  .d-debug .t-HÄÄL { color: var(--q-warn); }
+  .d-debug .t-MÖÖDA { color: #4FB37A; }
+  #drive.light .d-debug .t-MÖÖDA { color: #2A7D3F; }
+  .d-debug .t-OLEK, .d-debug .t-VIGA { color: var(--q-ice); }
+  .d-debug .t-TABLOO, .d-debug .t-EES { color: var(--q-warn); }
+  .d-debug .t-GPS, .d-debug .t-ANDMED, .d-debug .t-START, .d-debug .t-STOPP { color: var(--fg2); }
   .d-debug .dh { color: var(--fg3); opacity: 0.8; margin-top: 4px; letter-spacing: 0.05em; }
   .d-debug .dh:first-child { margin-top: 0; }
   .d-debug .dr { display: flex; justify-content: space-between; gap: 8px; color: var(--fg2); white-space: nowrap; }
@@ -354,11 +403,6 @@
 <div id="sidebar">
   <div class="search-section">
     <div class="input-row">
-      <div class="origin-wrap">
-        <input type="text" id="origin" class="route-input" placeholder="Alguspunkt, nt Tallinn" value="Tallinn"
-               autocomplete="off" autocapitalize="words" enterkeyhint="next">
-        <button type="button" class="gps-btn" id="gps-btn" title="Kasuta minu asukohta" aria-label="Kasuta minu asukohta">📍</button>
-      </div>
       <input type="text" id="dest" class="route-input" placeholder="Sihtpunkt, nt Tartu" value="Tartu"
              autocomplete="off" autocapitalize="words" enterkeyhint="go">
     </div>
@@ -367,6 +411,7 @@
       <button type="button" class="drive-btn" id="drive-btn">Sõida</button>
       <label class="sim-toggle"><input type="checkbox" id="sim-toggle"> Simuleeri</label>
     </div>
+    <button type="button" class="log-btn" id="log-copy">Kopeeri logi</button>
   </div>
 
   <div class="route-summary" id="route-summary">
@@ -384,12 +429,21 @@
 </div>
 
 <div id="drive" role="main" aria-live="polite">
-  <div class="d-band b-empty" id="d-band0">
-    <div class="b-word"><span class="b-ico" aria-hidden="true"></span><span class="d-fit b-wtext"></span></div>
-    <div class="b-dist d-fit"></div>
-    <div class="b-det d-fit"></div>
-    <div class="b-temp d-fit"></div>
+  <div class="d-toprow">
+    <div class="d-band b-empty" id="d-band0">
+      <div class="b-word"><span class="b-ico" aria-hidden="true"></span><span class="d-fit b-wtext"></span></div>
+      <div class="b-dist d-fit"></div>
+      <div class="b-det d-fit"></div>
+      <div class="b-temp d-fit"></div>
+    </div>
+    <div class="d-sign" id="d-sign">
+      <div class="s-limit off" id="s-limit"></div>
+      <div class="s-warn" id="s-warn"><span class="s-ico" aria-hidden="true"></span><span class="d-fit s-wtext"></span></div>
+      <div class="s-cap" id="s-cap">tablood puuduvad</div>
+    </div>
   </div>
+  <div class="d-line empty" id="d-next0"><span class="l-ico" aria-hidden="true"></span><span class="l-txt d-fit"></span><span class="l-km"></span></div>
+  <div class="d-line empty" id="d-next1"><span class="l-ico" aria-hidden="true"></span><span class="l-txt d-fit"></span><span class="l-km"></span></div>
   <div class="d-band b-empty" id="d-band1">
     <div class="b-word"><span class="b-ico" aria-hidden="true"></span><span class="d-fit b-wtext"></span></div>
     <div class="b-dist d-fit"></div>
@@ -427,6 +481,15 @@
   var TARKTEE_URLS = [
     'https://tarktee.ee/tarktee/rest/services/tram/road_weather_stations' + TARKTEE_QUERY,
     'https://tarktee.ee/tarktee/rest/services/road_weather_stations' + TARKTEE_QUERY
+  ];
+  // Electronic signs (speed limit + warning) and Waze reports, live copies first
+  var TARKTEE_VMS_URLS = [
+    'https://tarktee.ee/tarktee/rest/services/tram/vms_traffic_signs' + TARKTEE_QUERY,
+    'https://tarktee.ee/tarktee/rest/services/vms_traffic_signs' + TARKTEE_QUERY
+  ];
+  var TARKTEE_WAZE_URLS = [
+    'https://tarktee.ee/tarktee/rest/services/tram/waze' + TARKTEE_QUERY,
+    'https://tarktee.ee/tarktee/rest/services/waze' + TARKTEE_QUERY
   ];
   // Road cameras: many camera sites carry weather readings (e.g. Tõrenurme)
   var TARKTEE_CAMERA_URLS = [
@@ -546,6 +609,7 @@
         var data = await r.json();
         if (data.error) throw new Error(data.error.message || 'teenuse viga');
         if (!data.features || !data.features.length) throw new Error('andmed puuduvad');
+        data._src = /\/tram\//.test(urls[i]) ? 'tram' : 'vana';
         return data;
       } catch (err) {
         lastErr = err;   // try the next address
@@ -666,6 +730,77 @@
     });
   }
 
+
+  // ─── Electronic signs and Waze along the route ───────────────────────────
+  var WARN = {
+    VMS_MAX_OFF_M:   60,               // sign within 60 m of the route line
+    WAZE_MAX_OFF_M:  50,               // Waze report within 50 m of the route line
+    VMS_MAX_AGE_MS:  60 * 60 * 1000,   // sign data older than 1 h is ignored
+    VMS_HOLD_M:      20000,            // a passed sign stays "current" for up to 20 km
+    // Sign angle = driving direction it serves (checked on Tarktee: road 4 km 124.7,
+    // angle 184 → southbound shows 50, angle 2 → northbound shows 70).
+    VMS_ANGLE_OFFSET: 0,
+    VMS_ANGLE_TOL:   60
+  };
+  var VMS_WORD = { slipperyRoad: 'Libe tee', animalsOnRoad: 'Loomad teel', otherDangers: 'Muu oht', roadworks: 'Teetööd' };
+  var WAZE_WORD = { HAZARD_ON_ROAD_POT_HOLE: 'Auk teel', HAZARD_ON_ROAD_OBJECT: 'Ese teel',
+    HAZARD_ON_ROAD_ICE: 'Jää teel', HAZARD_ON_ROAD_CAR_STOPPED: 'Seisev auto', HAZARD_ON_SHOULDER_CAR_STOPPED: 'Seisev auto',
+    HAZARD_WEATHER_FOG: 'Udu', ACCIDENT_MINOR: 'Õnnetus', ACCIDENT_MAJOR: 'Õnnetus', ROAD_CLOSED_EVENT: 'Tee suletud',
+    ROAD_CLOSED_CONSTRUCTION: 'Tee suletud', HAZARD_ON_ROAD_CONSTRUCTION: 'Teetööd' };
+  function wazeWord(t) {
+    t = String(t || '');
+    if (WAZE_WORD[t]) return WAZE_WORD[t];
+    if (/^ACCIDENT/.test(t)) return 'Õnnetus';
+    if (/^JAM/.test(t)) return 'Ummik';
+    if (/^ROAD_CLOSED/.test(t)) return 'Tee suletud';
+    return 'Oht teel';
+  }
+  var routeSigns = [], routeWaze = [], warnInfo = { vms: 0, vmsDir: 0, vmsOther: 0, waze: 0, src: '' };
+
+  function bearingAt(coords, pos) {
+    var i = Math.min(Math.floor(pos), coords.length - 2);
+    var A = coords[i], B = coords[i + 1];
+    var b = Math.atan2((B[0] - A[0]) * LNG_M, (B[1] - A[1]) * LAT_M) * 180 / Math.PI;
+    return (b + 360) % 360;
+  }
+  function angleDiff(a, b) { var d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+
+  async function fetchRoadWarnings() {
+    var out = { vms: [], waze: [], src: '' };
+    try { var v = await fetchLayer(TARKTEE_VMS_URLS); out.vms = v.features; out.src = v._src; } catch (e) {}
+    try { var w = await fetchLayer(TARKTEE_WAZE_URLS); out.waze = w.features; } catch (e) {}
+    return out;
+  }
+  function matchWarnings(raw, route) {
+    var coords = route.coords, now = Date.now();
+    var signs = [], waze = [], dirOk = 0, dirOther = 0;
+    raw.vms.forEach(function (f) {
+      var a = f.attributes, g = f.geometry;
+      if (!g || a.last_import_successful !== 1) return;
+      if (!a.data_retrieved_at || now - a.data_retrieved_at > WARN.VMS_MAX_AGE_MS) return;
+      var ll = lcc3301ToWgs84(g.x, g.y);
+      var r = stationDistToRoute(ll[0], ll[1], coords);
+      if (r.distM > WARN.VMS_MAX_OFF_M) return;
+      if (a.angle != null) {
+        var serves = (a.angle + WARN.VMS_ANGLE_OFFSET) % 360;
+        if (angleDiff(serves, bearingAt(coords, r.routeIdx)) > WARN.VMS_ANGLE_TOL) { dirOther++; return; }
+      }
+      dirOk++;
+      signs.push({ a: a, along: alongFromIdx(route, r.routeIdx), off: r.distM, id: 'v' + a.objectid });
+    });
+    raw.waze.forEach(function (f) {
+      var a = f.attributes, g = f.geometry;
+      if (!g) return;
+      var ll = lcc3301ToWgs84(g.x, g.y);
+      var r = stationDistToRoute(ll[0], ll[1], coords);
+      if (r.distM > WARN.WAZE_MAX_OFF_M) return;
+      waze.push({ a: a, along: alongFromIdx(route, r.routeIdx), off: r.distM, id: 'w' + (a.waze_id || a.objectid) });
+    });
+    signs.sort(function (x, y) { return x.along - y.along; });
+    waze.sort(function (x, y) { return x.along - y.along; });
+    routeSigns = signs; routeWaze = waze;
+    warnInfo = { vms: signs.length, vmsDir: dirOk, vmsOther: dirOther, waze: waze.length, src: raw.src };
+  }
 
   // ─── Station matching (shared by planning and driving mode) ──────────────
   function buildMatched(stationFeatures, cameraFeatures, coords) {
@@ -804,51 +939,29 @@
     });
   }
 
-  // ─── "My location" ────────────────────────────────────────────────────────
-  var originInput = document.getElementById('origin');
-  var gpsBtn = document.getElementById('gps-btn');
-
-  function clearGps() {
-    gpsCoord = null;
-    gpsBtn.classList.remove('active');
-    originInput.classList.remove('gps');
+  // ─── Start point = current GPS position ─────────────────────────────────
+  function getMyPosition() {
+    return new Promise(function (resolve, reject) {
+      if (!('geolocation' in navigator)) { reject(new Error('Seade ei toeta asukoha määramist')); return; }
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        gpsCoord = [pos.coords.longitude, pos.coords.latitude];
+        if (gpsMarker) map.removeLayer(gpsMarker);
+        gpsMarker = L.circleMarker([gpsCoord[1], gpsCoord[0]], {
+          radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1
+        }).addTo(map);
+        resolve(gpsCoord);
+      }, function (err) {
+        reject(new Error(err && err.code === 1
+          ? 'Asukoha luba puudub. Luba see brauseri seadetes.'
+          : 'Asukohta ei õnnestunud määrata'));
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+    });
   }
-
-  gpsBtn.addEventListener('click', function () {
-    if (!('geolocation' in navigator)) { showToast('Seade ei toeta asukoha määramist'); return; }
-    gpsBtn.disabled = true;
-    setLoading(true, 'Määran asukohta…');
-    navigator.geolocation.getCurrentPosition(function (pos) {
-      gpsCoord = [pos.coords.longitude, pos.coords.latitude];
-      originInput.value = 'Minu asukoht';
-      originInput.classList.add('gps');
-      gpsBtn.classList.add('active');
-      if (gpsMarker) map.removeLayer(gpsMarker);
-      gpsMarker = L.circleMarker([gpsCoord[1], gpsCoord[0]], {
-        radius: 8, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1
-      }).addTo(map);
-      map.setView([gpsCoord[1], gpsCoord[0]], 11);
-      setLoading(false);
-      gpsBtn.disabled = false;
-    }, function (err) {
-      setLoading(false);
-      gpsBtn.disabled = false;
-      showToast(err.code === 1
-        ? 'Asukoha luba puudub. Luba see brauseri seadetes.'
-        : 'Asukohta ei õnnestunud määrata');
-    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
-  });
-
-  originInput.addEventListener('input', clearGps);
-  originInput.addEventListener('focus', function () {
-    if (gpsCoord) { originInput.value = ''; clearGps(); }
-  });
 
   // ─── Main flow ────────────────────────────────────────────────────────────
   async function planRoute() {
-    var origin = originInput.value.trim();
     var dest = document.getElementById('dest').value.trim();
-    if ((!origin && !gpsCoord) || !dest) { showToast('Palun sisesta algus- ja sihtpunkt'); return; }
+    if (!dest) { showToast('Palun sisesta sihtpunkt'); return false; }
 
     document.activeElement && document.activeElement.blur(); // close phone keyboard
 
@@ -860,11 +973,9 @@
     btn.disabled = true;
     setDriveReady(false);
     try {
-      setLoading(true, 'Otsin asukohti…');
-      var coords2 = await Promise.all([
-        gpsCoord ? Promise.resolve(gpsCoord) : geocode(origin),
-        geocode(dest)
-      ]);
+      setLoading(true, 'Määran asukohta…');
+      var results0 = await Promise.all([getMyPosition(), geocode(dest)]);
+      var coords2 = [results0[0], results0[1]];
 
       setLoading(true, 'Arvutan marsruuti…');
       var routeData = await getRoute(coords2[0], coords2[1]);
@@ -883,7 +994,7 @@
         mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min';
 
       setLoading(true, 'Laen Tarktee ilmajaamade ja kaamerate andmeid…');
-      var results = await Promise.all([fetchWeatherStations(), fetchCameraStations()]);
+      var results = await Promise.all([fetchWeatherStations(), fetchCameraStations(), fetchRoadWarnings()]);
       var stationFeatures = results[0].features;
       var cameraFeatures = results[1];
 
@@ -892,7 +1003,9 @@
       // Keep the route and stations for driving mode
       currentRoute = makeRoute(coords, summary);
       routeStations = withAlong(matched, currentRoute);
+      matchWarnings(results[2], currentRoute);
       lastFetchOk = Date.now();
+      drv.dataSrc = stationFeatures._src || (results[0] && results[0]._src);
       setDriveReady(true);
 
       var staleCount = matched.filter(function (m) { return isStale(m.attributes.measurement_time); }).length;
@@ -918,18 +1031,16 @@
     document.getElementById('loading').classList.toggle('show', show);
   }
   var toastTimer;
-  function showToast(msg) {
+  function showToast(msg, ok) {
     var t = document.getElementById('toast');
     t.textContent = msg;
+    t.classList.toggle('ok', !!ok);
     t.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 4500);
   }
 
   document.getElementById('go-btn').addEventListener('click', planRoute);
-  originInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('dest').focus(); }
-  });
   document.getElementById('dest').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') { e.preventDefault(); planRoute(); }
   });
@@ -1064,7 +1175,9 @@
   }
 
   // ─── Speech (single entry point; swap for recorded clips later) ──────────
-  function say(text) {
+  function say(text, distM) {
+    log('HÄÄL', (drv.voiceReady ? '' : '✕ ') + '"' + text.replace(/ kilomeetri pärast/, ' km pärast').replace(/\.$/, '') + '"' +
+        (distM != null ? ' @' + km1(distM) : ''));
     if (!drv.voiceReady || !window.speechSynthesis) return;
     var u = new SpeechSynthesisUtterance(text);
     u.lang = 'et-EE';
@@ -1125,10 +1238,10 @@
     var q = function (c) { return el.querySelector(c); };
     var bh = Math.max(60, el.clientHeight - 24);
     var big = opts.top;
-    var word = Math.max(16, Math.min(big ? 30 : 22, Math.floor(bh / (big ? 5 : 4.2))));
-    var dist = Math.max(22, Math.min(big ? SIZE.DIST : 44, Math.floor(bh / (big ? 2.6 : 2.6))));
-    var det  = Math.max(16, Math.min(big ? 24 : 20, Math.floor(bh / 5)));
-    var temp = Math.max(dist * 0.8, Math.min(big ? 64 : 40, Math.floor(bh * (big ? 0.42 : 0.4))));
+    var word = Math.max(16, Math.min(big ? 26 : 22, Math.floor(bh / (big ? 5.2 : 4.2))));
+    var dist = Math.max(22, Math.min(big ? SIZE.DIST : 44, Math.floor(bh / (big ? 2.4 : 2.6))));
+    var det  = Math.max(15, Math.min(big ? 20 : 20, Math.floor(bh / (big ? 6 : 5))));
+    var temp = Math.max(dist * 0.7, Math.min(big ? 48 : 40, Math.floor(bh * (big ? 0.32 : 0.4))));
     q('.b-word').style.fontSize = word + 'px';
 
     if (!item) {
@@ -1142,6 +1255,8 @@
     var loud = opts.top && level !== 'OK';
     var cls = 'd-band ' + (loud ? BAND_CLASS[level] : 'b-quiet ' + (QUIET_CLASS[level] || ''));
     if (level === 'OK') cls += ' no-word';
+    var tight = !opts.top && level !== 'OK' && bh < 70;
+    if (tight) cls += ' tight';
     el.className = cls;
 
     var rt = a.road_temp != null ? parseFloat(a.road_temp) : null;
@@ -1153,8 +1268,9 @@
       setFit(q('.b-wtext'), BAND_WORD[level], word, 14);
     }
 
-    var showEta = opts.top && level !== 'NONE';
-    setFit(q('.b-dist'), fmtKm(item.dist) + (showEta && !opts.split ? '' : ''), dist, 20);
+    // quiet rows with a status word have three lines to fit: shrink the distance a little
+    if (!opts.top && level !== 'OK' && !tight) dist = Math.max(18, Math.min(dist, Math.floor(bh / 3.4)));
+    setFit(q('.b-dist'), fmtKm(item.dist), dist, 18);
 
     var name = a.site_name || 'Jaam', what = '';
     if (opts.grey) what = opts.top ? opts.grey : '';   // reason shown once, in the top block
@@ -1167,12 +1283,89 @@
     }
     // Top block: "~9 min · Tõrenurme";  rows: "Kärevere · märg"
     var parts = [];
-    if (showEta) parts.push(fmtEta(item.dist));
     parts.push(name);
-    if (what && !(showEta && opts.grey)) parts.push(what);
+    if (what) parts.push(what);
     var detEl = q('.b-det');
     setFit(detEl, esc(parts.join(' · ').slice(0, 30)), det, 15);
     if (detEl.scrollWidth > detEl.clientWidth + 1) setFit(detEl, esc(parts.slice(0, 2).join(' · ').slice(0, 30)), det, 15);
+  }
+
+  // Current sign (last passed, in your direction) and the next two warnings ahead
+  function vmsClass(w) { return w === 'slipperyRoad' ? 'w-ice' : 'w-warn'; }
+  function renderWarnings(grey) {
+    var signEl = document.getElementById('d-sign');
+    var limEl = document.getElementById('s-limit'), wEl = document.getElementById('s-warn'), capEl = document.getElementById('s-cap');
+    var h = signEl.clientHeight, w = signEl.clientWidth;
+    var pos = drv.maxAlong;
+
+    var cur = null;
+    if (!grey) {
+      for (var i = routeSigns.length - 1; i >= 0; i--) {
+        var sg = routeSigns[i];
+        if (sg.along <= pos + 30) { if (pos - sg.along <= WARN.VMS_HOLD_M) cur = sg; break; }
+      }
+    }
+    var lim = Math.max(36, Math.min(Math.floor(h * 0.5), Math.floor(w * 0.5), 76));
+    limEl.style.width = limEl.style.height = lim + 'px';
+    limEl.style.fontSize = Math.round(lim * 0.4) + 'px';
+    limEl.style.borderWidth = Math.max(4, Math.round(lim * 0.1)) + 'px';
+    var wSize = Math.max(13, Math.min(20, Math.floor(h / 7)));
+    if (cur && cur.a.speed_limit) { limEl.classList.remove('off'); limEl.textContent = cur.a.speed_limit; }
+    else limEl.classList.add('off');
+    var ico = wEl.querySelector('.s-ico'), txt = wEl.querySelector('.s-wtext');
+    if (cur && cur.a.warning) {
+      wEl.className = 's-warn ' + vmsClass(cur.a.warning);
+      if (ico.dataset.k !== 'warn') { ico.innerHTML = ICONS.warn; ico.dataset.k = 'warn'; }
+      wEl.style.fontSize = wSize + 'px';
+      setFit(txt, esc(VMS_WORD[cur.a.warning] || cur.a.warning), wSize, 12);
+    } else {
+      wEl.className = 's-warn'; ico.innerHTML = ''; ico.dataset.k = '';
+      setFit(txt, '', wSize, 12);
+    }
+    capEl.textContent = grey ? 'asukoht puudub' : cur ? 'tabloo praegu' : 'tablood puuduvad';
+
+    var sig = cur ? 'km ' + (cur.a.road_km != null ? String(cur.a.road_km).replace('.', ',') : '?') + ' tee ' + (cur.a.road_nr || '?') +
+              ' · ' + (cur.a.warning ? (VMS_WORD[cur.a.warning] || cur.a.warning) : 'hoiatuseta') + ' · ' + (cur.a.speed_limit || '–') : 'puudub';
+    if (!grey && sig !== drv.signLogged) { log('TABLOO', sig); drv.signLogged = sig; }
+
+    // Next warnings: signs with a warning + Waze, ahead within 30 km, nearest first
+    var ahead = [];
+    if (!grey) {
+      routeSigns.forEach(function (sg) {
+        var d = sg.along - pos;
+        if (sg.a.warning && d > 30 && d <= DRIVE.LOOKAHEAD_M)
+          ahead.push({ id: sg.id, d: d, word: VMS_WORD[sg.a.warning] || sg.a.warning, cls: vmsClass(sg.a.warning), ico: 'warn' });
+      });
+      routeWaze.forEach(function (wz) {
+        var d = wz.along - pos;
+        if (d > 0 && d <= DRIVE.LOOKAHEAD_M) ahead.push({ id: wz.id, d: d, word: wazeWord(wz.a.alert_type), cls: 'w-waze', ico: 'waze' });
+      });
+      ahead.sort(function (x, y) { return x.d - y.d; });
+    }
+    for (var k = 0; k < 2; k++) {
+      var el = document.getElementById('d-next' + k), it = ahead[k];
+      var lh = Math.max(16, Math.min(24, Math.floor(el.clientHeight * 0.55)));
+      el.style.fontSize = lh + 'px';
+      var li = el.querySelector('.l-ico'), lt = el.querySelector('.l-txt'), lk = el.querySelector('.l-km');
+      if (!it) {
+        el.className = 'd-line empty'; li.innerHTML = ''; li.dataset.k = '';
+        setFit(lt, k === 0 ? (grey ? '' : 'Hoiatusi pole') : '', lh, 12); lk.textContent = '';
+        continue;
+      }
+      el.className = 'd-line ' + it.cls;
+      if (li.dataset.k !== it.ico) {
+        li.innerHTML = it.ico === 'warn' ? ICONS.warn
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
+        li.dataset.k = it.ico;
+      }
+      lk.innerHTML = fmtKm(it.d);
+      setFit(lt, esc(it.word), lh, 12);
+    }
+    var nsig = ahead.slice(0, 2).map(function (x) { return x.id; }).join(',');
+    if (!grey && nsig !== drv.nextLogged) {
+      log('EES', ahead.length ? ahead.slice(0, 2).map(function (x) { return x.word + ' ' + km1(x.d).replace(/,0$/, '') + ' km'; }).join(' · ') : 'hoiatusi pole');
+      drv.nextLogged = nsig;
+    }
   }
 
   function evaluate() {
@@ -1191,6 +1384,7 @@
       if (st._along < drv.maxAlong - DRIVE.PASSED_TOL_M) {
         drv.passed[key] = true;
         drv.passedNames.push(st.attributes.site_name || 'Jaam');
+        log('MÖÖDA', (st.attributes.site_name || 'Jaam') + ' @' + km1(drv.maxAlong) + ' (jaam ' + km1(st._along) + ')');
         return;
       }
       var c = classify(st.attributes, now);
@@ -1207,6 +1401,24 @@
     // Below it: the next stations in road order, quiet, skipping the one already on top.
     var top = (!grey && hazards[0]) || upcoming[0] || null;
     var rest = upcoming.filter(function (u) { return u !== top; });
+
+    // Log: status changes per station, top block, grey state, GPS lost
+    upcoming.forEach(function (u) {
+      var k = (u.st.attributes.site_name || '') + '|' + Math.round(u.st._along);
+      var prev = drv.levels[k];
+      if (prev && prev !== u.c.level) log('OLEK', (u.st.attributes.site_name || 'Jaam') + ' ' + LEVEL_LOG[prev] + '→' + LEVEL_LOG[u.c.level]);
+      drv.levels[k] = u.c.level;
+    });
+    if (grey !== drv.greyLogged) {
+      log('EKRAAN', grey ? 'hall · ' + grey : 'hall läbi');
+      drv.greyLogged = grey;
+    }
+    var topSig = top ? (top.st.attributes.site_name || 'Jaam') + ' (' + LEVEL_LOG[grey ? 'NONE' : top.c.level] + ')' : 'jaamu pole';
+    if (topSig !== drv.topLogged) { log('EKRAAN', 'üleval ' + topSig); drv.topLogged = topSig; }
+    if (gpsLost && drv.lastFixAt && !drv.gpsLostLogged) {
+      log('GPS', 'KADUNUD (viimane ' + hms(drv.lastFixAt) + ')');
+      drv.gpsLostLogged = true;
+    }
     var shown = [top, rest[0], rest[1]];
     var firstEmpty = true;
     for (var i = 0; i < 3; i++) {
@@ -1216,6 +1428,8 @@
       });
       if (!it) firstEmpty = false;
     }
+
+    renderWarnings(grey);
 
     // Bottom line: theme · data age (or a one-time notice) · GPS
     if (drv.notices.length && now >= drv.noticeUntil) {
@@ -1236,10 +1450,9 @@
     gpsEl.style.fontSize = '20px';
     gpsEl.textContent = drv.sim ? 'GPS sim' : (gpsLost ? 'GPS ✕' : 'GPS ✓');
 
-    renderDebug();
-
     if (grey) {
-      if (!drv.dataLostSaid) { say('Teeolu andmed puuduvad.'); drv.dataLostSaid = true; }
+      var stillStarting = !drv.lastFixAt && now - drv.startAt < DRIVE.GPS_LOST_MS;
+      if (!drv.dataLostSaid && !stillStarting) { say('Teeolu andmed puuduvad.'); drv.dataLostSaid = true; }
     } else {
       drv.dataLostSaid = false;
       speakHazards(hazards);
@@ -1257,7 +1470,7 @@
         if (firstNew) {
           var w = hazardWord(h);
           say((h.c.level === 'ICE' || h.c.kind !== 'precip' ? 'Ettevaatust. ' : '') +
-              w + ' ' + kmWords(h.dist) + ' kilomeetri pärast.');
+              w + ' ' + kmWords(h.dist) + ' kilomeetri pärast.', h.dist);
           rec.count = 1;
           firstNew = false;
           if (near) { rec.reminded = true; }
@@ -1267,7 +1480,7 @@
         return;
       }
       if (!rec.reminded && rec.count < 2 && h.dist <= DRIVE.REMINDER_M + 300) {
-        say(hazardWord(h) + ' ' + kmWords(h.dist) + ' kilomeetri pärast.');
+        say(hazardWord(h) + ' ' + kmWords(h.dist) + ' kilomeetri pärast.', h.dist);
         rec.reminded = true;
         rec.count++;
       }
@@ -1296,13 +1509,27 @@
     // Speed: GPS speed if given, else from progress along the route
     if (pos.coords.speed != null && !isNaN(pos.coords.speed)) drv.speed = pos.coords.speed;
     else if (prevAt && now > prevAt) drv.speed = Math.max(0, (drv.along - prevAlong) / ((now - prevAt) / 1000));
+    if (drv.gpsLostLogged) {
+      log('GPS', 'TAGASI ±' + Math.round(pos.coords.accuracy) + 'm');
+      drv.gpsLostLogged = false;
+    }
+    var moved = drv.lastLogFix ? Math.hypot((pos.coords.longitude - drv.lastLogFix.lng) * LNG_M,
+                                            (pos.coords.latitude - drv.lastLogFix.lat) * LAT_M) : Infinity;
+    if (drv.forceGpsLog || !drv.lastLogFix || now - drv.lastLogFix.t >= LOG_GPS_MS || moved >= LOG_GPS_M) {
+      log('GPS', c2(pos.coords.latitude) + '/' + c2(pos.coords.longitude) + ' ±' + Math.round(pos.coords.accuracy) + 'm ' +
+          (drv.speed != null ? Math.round(drv.speed * 3.6) : 0) + 'km/h');
+      drv.lastLogFix = { t: now, lat: pos.coords.latitude, lng: pos.coords.longitude };
+      drv.forceGpsLog = false;
+    }
     drv.lastFixAt = now;
     drv.gpsErr = '';
     drv.fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, off: p.d };
     evaluate();
   }
   function onGpsError(err) {
-    drv.gpsErr = err && err.code === 1 ? 'luba puudub' : 'viga';
+    var e = err && err.code === 1 ? 'luba puudub' : err && err.code === 3 ? 'aegus' : 'viga';
+    if (e !== drv.gpsErr) log('VIGA', 'GPS ' + e);
+    drv.gpsErr = e;
     evaluate();
   }
   // Continuous tracking so passed stations drop out promptly
@@ -1320,15 +1547,21 @@
   }
 
   // ─── Data refresh ────────────────────────────────────────────────────────
-  async function refreshData() {
+  async function refreshData(kind) {
     if (!currentRoute) return;
     drv.lastDataTry = Date.now();
     try {
-      var results = await Promise.all([fetchWeatherStations(), fetchCameraStations()]);
+      var results = await Promise.all([fetchWeatherStations(), fetchCameraStations(), fetchRoadWarnings()]);
       routeStations = withAlong(buildMatched(results[0].features, results[1], currentRoute.coords), currentRoute);
+      matchWarnings(results[2], currentRoute);
       lastFetchOk = Date.now();
       drv.lastDataErr = '';
-    } catch (e) { drv.lastDataErr = 'viga'; /* keep old data; grey state appears after 30 min */ }
+      drv.dataSrc = results[0]._src;
+      if (drv.on) logData(kind || 'ajastatud');
+    } catch (e) {
+      drv.lastDataErr = 'viga';   // keep old data; grey state appears after 30 min
+      if (drv.on) log('VIGA', 'ANDMED ' + (kind || 'ajastatud') + ': ' + ((e && e.message) || 'viga'));
+    }
     evaluate();
   }
   function scheduleData() {
@@ -1342,46 +1575,91 @@
   refreshBtn.addEventListener('click', function () {
     if (!drv.on || refreshBtn.classList.contains('busy')) return;
     refreshBtn.classList.add('busy');
-    if (!drv.sim) readGps(true);
-    refreshData().then(function () {
+    log('NUPP', 'värskenda');
+    if (!drv.sim) { drv.forceGpsLog = true; readGps(true); }
+    refreshData('käsitsi').then(function () {
       scheduleData();
       refreshBtn.classList.remove('busy');
-      renderDebug();
     });
   });
 
-  // ─── Debug panel (bottom third) ──────────────────────────────────────────
-  function hms(t) { if (!t) return '–'; var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
-  function countdown(t) {
-    if (!t) return '–';
-    var sec = Math.max(0, Math.round((t - Date.now()) / 1000));
-    return Math.floor(sec / 60) + ':' + pad(sec % 60);
+  // ─── Drive log (bottom third + "Kopeeri logi") ───────────────────────────
+  // Entries: { t: time, k: type, x: text (may hold \n for continuation lines) }
+  var LOG_KEY = 'teeolud-log', LOG_MAX = 500, LOG_SHOW = 10;
+  var LOG_GPS_MS = 30 * 1000, LOG_GPS_M = 500;     // GPS line every 30 s or 500 m
+  var logBuf = [];
+  try { logBuf = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { logBuf = []; }
+  function hms(t) { var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function dmy(t) { var d = new Date(t); return pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + '.' + d.getFullYear(); }
+  function km1(m) { return (m / 1000).toFixed(1).replace('.', ','); }
+  function c2(n) { return n.toFixed(2).replace('.', ','); }
+  function log(kind, text) {
+    logBuf.push({ t: Date.now(), k: kind, x: text });
+    if (logBuf.length > LOG_MAX) logBuf.splice(0, logBuf.length - LOG_MAX);
+    try { localStorage.setItem(LOG_KEY, JSON.stringify(logBuf)); } catch (e) {}
+    renderLog();
   }
-  function row(label, value, bad) {
-    return '<div class="dr"><span>' + label + '</span><span' + (bad ? ' class="bad"' : '') + '>' + value + '</span></div>';
+  function logLines(e) {
+    var parts = String(e.x).split('\n');
+    return parts.map(function (p, i) { return { first: i === 0, t: e.t, k: e.k, x: p }; });
   }
-  function renderDebug() {
+  // On screen: newest first, at most LOG_SHOW lines, no scrolling
+  function renderLog() {
     var el = document.getElementById('d-debug');
-    if (!drv.on || !el) return;
-    var now = Date.now(), f = drv.fix, h = '';
-    h += '<div class="dh">UUENDUSED · viimane / järgmine</div>';
-    h += row('Andmed', hms(lastFetchOk) + ' · ' + countdown(drv.nextDataAt) + (drv.lastDataErr ? ' · viga' : ''), !!drv.lastDataErr);
-    var gpsStale = !drv.sim && (!drv.lastFixAt || now - drv.lastFixAt > DRIVE.GPS_LOST_MS);
-    h += row('GPS', drv.sim ? 'simulatsioon' : hms(drv.lastFixAt) + ' · pidev' + (drv.gpsErr ? ' · ' + drv.gpsErr : ''), gpsStale);
-    h += row('Ekraan', hms(drv.lastTickAt) + ' · ' + countdown(drv.lastTickAt ? drv.lastTickAt + DRIVE.TICK_MS : 0));
-    h += '<div class="dh">ASUKOHT</div>';
-    if (f && !drv.sim) {
-      h += row('Lat / lon', f.lat.toFixed(4) + ' / ' + f.lng.toFixed(4));
-      h += row('Täpsus · kiirus', '±' + Math.round(f.acc) + ' m · ' + (drv.speed != null ? Math.round(drv.speed * 3.6) + ' km/h' : '–'));
-    } else {
-      h += row('Lat / lon', drv.sim ? 'simulatsioon' : 'ootan GPS-i');
-      h += row('Täpsus · kiirus', drv.sim ? 'marsruudi keskmine' : '–');
+    if (!el || !drv.on) return;
+    var out = [];
+    for (var i = logBuf.length - 1; i >= 0 && out.length < LOG_SHOW; i--) {
+      var ls = logLines(logBuf[i]);
+      for (var j = 0; j < ls.length && out.length < LOG_SHOW; j++) out.push(ls[j]);
     }
-    h += row('Marsruudil', (drv.along / 1000).toFixed(1) + ' / ' + Math.round(currentRoute.total / 1000) + ' km' +
-             (f && !drv.sim ? ' · ' + Math.round(f.off) + ' m teest' : ''), f && !drv.sim && f.off > 300);
-    var pn = drv.passedNames.slice(-2).join(', ');
-    h += row('Möödutud', drv.passedNames.length ? esc((drv.passedNames.length > 2 ? '… ' : '') + pn) : '–');
-    el.innerHTML = h;
+    el.innerHTML = out.map(function (l) {
+      return l.first
+        ? '<div class="lg t-' + l.k + '">' + hms(l.t) + ' ' + l.k + ' ' + esc(l.x) + '</div>'
+        : '<div class="lg c">' + esc(l.x) + '</div>';
+    }).join('');
+  }
+  // Copied text: oldest first, a date line when the day changes
+  function logText() {
+    var out = ['TEEOLUD LOGI'], day = '';
+    logBuf.forEach(function (e) {
+      var d = dmy(e.t);
+      if (d !== day) { out.push('--- ' + d + ' ---'); day = d; }
+      logLines(e).forEach(function (l) {
+        out.push(l.first ? hms(l.t) + ' ' + l.k + ' ' + l.x : '         ' + l.x);
+      });
+    });
+    return out.join('\n');
+  }
+  document.getElementById('log-copy').addEventListener('click', function () {
+    if (!logBuf.length) { showToast('Logi on tühi'); return; }
+    var text = logText();
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'absolute'; ta.style.left = '-9999px';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast(ok ? 'Logi kopeeritud' : 'Kopeerimine ebaõnnestus', ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { showToast('Logi kopeeritud', true); }, fallback);
+    } else fallback();
+  });
+
+  // Log helpers used by driving mode
+  var LEVEL_LOG = { OK: 'KORRAS', CAUTION: 'ETTEVAATUST', ICE: 'JÄITEOHT', NONE: 'ANDMED PUUDUVAD' };
+  function logStations() {
+    var names = routeStations.map(function (st) { return (st.attributes.site_name || 'Jaam') + ' ' + km1(st._along); });
+    var lines = [];
+    for (var i = 0; i < names.length; i += 2) lines.push((i ? '        ' : 'jaamad: ') + names.slice(i, i + 2).join(' · '));
+    return lines.length ? lines.join('\n') : 'jaamad: puuduvad';
+  }
+  function logData(kind) {
+    var newest = 0;
+    routeStations.forEach(function (st) { var t = st.attributes.measurement_time; if (t && t > newest) newest = t; });
+    log('ANDMED', kind + ' · ' + (drv.dataSrc || '?') + ' · ' + routeStations.length + ' jaama' +
+        (newest ? '\nuusim mõõtmine ' + hms(newest).slice(0, 5) : '') +
+        '\ntablood ' + warnInfo.vms + ' (teine suund ' + warnInfo.vmsOther + ') · waze ' + warnInfo.waze);
   }
 
   // ─── Wake lock ───────────────────────────────────────────────────────────
@@ -1432,14 +1710,13 @@
   // ─── Start / stop ────────────────────────────────────────────────────────
   var driveBtn = document.getElementById('drive-btn');
   var simToggle = document.getElementById('sim-toggle');
-  var plannedKey = null;
-  function routeKey() {
-    return (gpsCoord ? gpsCoord.join(',') : originInput.value.trim().toLowerCase()) + '|' +
-           document.getElementById('dest').value.trim().toLowerCase();
-  }
+  var plannedKey = null, plannedAt = 0;
+  var ROUTE_FRESH_MS = 2 * 60 * 1000;   // a route planned from GPS is reused for 2 min
+  function routeKey() { return document.getElementById('dest').value.trim().toLowerCase(); }
   function setDriveReady(ready) {
     if (ready) {
       plannedKey = routeKey();
+      plannedAt = Date.now();
       if (currentRoute) currentRoute.destName = document.getElementById('dest').value.trim();
     }
   }
@@ -1457,7 +1734,7 @@
   async function onDriveTap() {
     if (drv.on) return;
     unlockAudio();
-    if (!currentRoute || plannedKey !== routeKey()) {
+    if (!currentRoute || plannedKey !== routeKey() || Date.now() - plannedAt > ROUTE_FRESH_MS) {
       var ok = await planRoute();
       if (!ok) return;
     }
@@ -1471,11 +1748,19 @@
     drv.along = 0; drv.speed = null; drv.lastFixAt = 0;
     drv.maxAlong = 0; drv.passed = {}; drv.passedNames = []; drv.fix = null; drv.gpsErr = '';
     drv.lastTickAt = 0; drv.lastDataErr = '';
+    drv.levels = {}; drv.greyLogged = ''; drv.topLogged = ''; drv.gpsLostLogged = false;
+    drv.lastLogFix = null; drv.forceGpsLog = false; drv.startAt = Date.now();
+    drv.signLogged = ''; drv.nextLogged = null;
     drv.spoken = {}; drv.dataLostSaid = false;
     drv.notices = []; drv.noticeUntil = 0; drv.currentNotice = null;
     applyTheme(getTheme());
     document.getElementById('drive').classList.add('on');
     document.body.style.overflow = 'hidden';
+
+    var orig = 'Minu asukoht';
+    log('START', (drv.sim ? 'SIM' : 'GPS') + ' · ' + orig + ' → ' + (currentRoute.destName || '') + ' ' +
+        Math.round(currentRoute.total / 1000) + ' km\n' + logStations());
+    if (lastFetchOk) logData('algne');
 
     if (!drv.sim) {
       startGpsWatch();
@@ -1490,22 +1775,23 @@
     scheduleData();
     drv.timers.push(setInterval(function () { drv.lastTickAt = Date.now(); evaluate(); }, DRIVE.TICK_MS));
     drv.lastTickAt = Date.now();
-    drv.timers.push(setInterval(renderDebug, 1000));   // debug countdowns only
 
     requestWakeLock().then(function (ok) {
       if (!ok) drv.notices.push('Lülita automaatlukk välja');
       initVoice(function (v) {
         drv.voice = v;
         drv.voiceReady = !!v;
+        log('START', 'Wake Lock ' + (ok ? '✓' : '✕') + ' · eesti hääl ' + (v ? '✓' : '✕'));
         if (!v) drv.notices.push('Eesti hääl puudub');
         evaluate();
       });
     });
     evaluate();
-    if (Date.now() - lastFetchOk > DRIVE.DATA_REFRESH_MS) refreshData();
+    if (Date.now() - lastFetchOk > DRIVE.DATA_REFRESH_MS) refreshData('algne');
   }
 
   function stopDriving() {
+    if (drv.on) log('STOPP', 'km ' + km1(drv.maxAlong) + ' · möödutud ' + drv.passedNames.length + ' jaama');
     drv.on = false;
     drv.timers.forEach(clearInterval);
     drv.timers = [];
@@ -1528,7 +1814,7 @@
   });
 
   // Small hook for testing from the console: teeolud.drive
-  window.teeolud = { drive: drv, evaluate: evaluate, DRIVE: DRIVE,
+  window.teeolud = { drive: drv, evaluate: evaluate, DRIVE: DRIVE, logText: logText,
     stations: function () { return routeStations.map(function (s) { return [s.attributes.site_name, Math.round(s._along)]; }); } };
 
 })();
