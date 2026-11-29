@@ -253,10 +253,9 @@
     display: none;
     grid-template-columns: minmax(0, 1fr);
     /* blocks in the top two thirds, debug panel in the bottom third */
-    /* top row (weather | sign), two one-line warnings, two stations, bar, stop, log */
-    grid-template-rows: minmax(0, 1.35fr) minmax(0, 0.36fr) minmax(0, 0.36fr) minmax(0, 0.9fr) minmax(0, 0.9fr) auto auto minmax(0, 1.3fr);
-    gap: 8px;
-    gap: 10px; overflow: hidden;
+    /* top row (weather | sign), two one-line warnings, two one-line stations, bar (with Lõpeta), one-line log */
+    grid-template-rows: minmax(0, 1.9fr) minmax(0, 0.5fr) minmax(0, 0.5fr) minmax(0, 0.55fr) minmax(0, 0.55fr) auto 30px;
+    gap: 8px; overflow: hidden;
     padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
   }
   #drive.light {
@@ -279,12 +278,15 @@
   .d-band .b-det   { grid-column: 1; grid-row: 3; margin-top: 4px; }
   .d-band .b-temp  { grid-column: 2; grid-row: 2 / span 2; font-weight: 800; text-align: right; align-self: end; line-height: 1; }
   .d-band.no-word .b-word { display: none; }
+  /* rows 2–3: one line — icon · distance · station · surface · temperature */
+  .d-band.b-row { display: flex; align-items: center; gap: 0.5em; padding: 0 12px; border-radius: 14px; white-space: nowrap; }
+  .d-band.b-row .b-word { display: flex; flex-shrink: 0; width: 1.05em; }
+  .d-band.b-row.no-word .b-word { visibility: hidden; }
+  .d-band.b-row .b-wtext { display: none; }
+  .d-band.b-row .b-dist { flex-shrink: 0; }
+  .d-band.b-row .b-det { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; }
+  .d-band.b-row .b-temp { flex-shrink: 0; align-self: center; }
   /* short quiet rows (small phones): status word moves up beside the distance */
-  .d-band.tight .b-word { grid-column: 2; grid-row: 1; justify-content: flex-end; }
-  .d-band.tight .b-word .b-wtext { flex: 0 1 auto; }
-  .d-band.tight .b-dist { grid-row: 1; }
-  .d-band.tight .b-det  { grid-row: 2; }
-  .d-band.tight .b-temp { grid-row: 2; }
   /* Full colour: top block only */
   .b-ice   { background: #C2352B; color: #FFFFFF; }
   .b-ice .b-det { color: #FFE1DB; }
@@ -328,25 +330,26 @@
   .w-ice  { color: var(--q-ice); }
   .w-warn { color: var(--q-warn); }
   .w-waze { color: var(--fg2); }
-  .d-bar { display: flex; align-items: center; gap: 12px; color: var(--fg3); }
+  .d-bar { display: flex; align-items: center; gap: 8px; color: var(--fg3); }
   .d-theme {
-    width: 52px; height: 52px; flex-shrink: 0; border-radius: 26px; border: none;
+    width: 44px; height: 44px; flex-shrink: 0; border-radius: 22px; border: none;
     background: var(--btn); color: var(--fg2); display: flex; align-items: center; justify-content: center;
     cursor: pointer; touch-action: manipulation; padding: 0;
   }
-  .d-theme svg { width: 26px; height: 26px; }
+  .d-theme svg { width: 22px; height: 22px; }
   .d-meta { flex: 1; min-width: 0; text-align: center; }
   .d-gps  { flex-shrink: 0; font-weight: 700; white-space: nowrap; }
   .d-meta.bad, .d-gps.bad { color: var(--bad); font-weight: 700; }
-  .d-refresh svg { width: 24px; height: 24px; }
+  .d-refresh svg { width: 21px; height: 21px; }
   .d-refresh.busy { opacity: 0.4; }
   .d-debug {
     background: var(--dbg-bg); border: 1px solid var(--line); border-radius: 14px;
-    padding: 8px 10px; overflow: hidden;
-    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; color: var(--fg3);
+    padding: 0 10px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    border-radius: 10px; scroll-snap-type: y mandatory;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 28px; color: var(--fg3);
     font-variant-numeric: tabular-nums;
   }
-  .d-debug .lg { white-space: nowrap; overflow: hidden; }
+  .d-debug .lg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 28px; scroll-snap-align: start; }
   .d-debug .lg.c { padding-left: 9ch; color: var(--fg3); }
   .d-debug .t-HÄÄL { color: var(--q-warn); }
   .d-debug .t-MÖÖDA { color: #4FB37A; }
@@ -360,8 +363,8 @@
   .d-debug .dr span:last-child { overflow: hidden; text-overflow: ellipsis; text-align: right; }
   .d-debug .bad { color: var(--bad); }
   .d-stop {
-    min-height: 48px; border-radius: 20px; border: none;
-    background: var(--btn); color: var(--fg); font-family: inherit; font-weight: 800; font-size: 22px;
+    height: 44px; flex-shrink: 0; padding: 0 14px; border-radius: 22px; border: none;
+    background: var(--btn); color: var(--fg); font-family: inherit; font-weight: 800; font-size: 17px;
     cursor: pointer; touch-action: manipulation;
   }
 
@@ -461,8 +464,8 @@
     <div class="d-meta d-fit" id="d-meta">Andmed –</div>
     <div class="d-gps" id="d-gps">GPS …</div>
     <button type="button" class="d-theme d-refresh" id="d-refresh" aria-label="Uuenda andmed ja asukoht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+    <button type="button" class="d-stop" id="d-stop">Lõpeta</button>
   </div>
-  <button type="button" class="d-stop" id="d-stop">Lõpeta</button>
   <div class="d-debug" id="d-debug" aria-hidden="true"></div>
 </div>
 
@@ -1238,14 +1241,21 @@
     var q = function (c) { return el.querySelector(c); };
     var bh = Math.max(60, el.clientHeight - 24);
     var big = opts.top;
-    var word = Math.max(16, Math.min(big ? 26 : 22, Math.floor(bh / (big ? 5.2 : 4.2))));
-    var dist = Math.max(22, Math.min(big ? SIZE.DIST : 44, Math.floor(bh / (big ? 2.4 : 2.6))));
-    var det  = Math.max(15, Math.min(big ? 20 : 20, Math.floor(bh / (big ? 6 : 5))));
-    var temp = Math.max(dist * 0.7, Math.min(big ? 48 : 40, Math.floor(bh * (big ? 0.32 : 0.4))));
+    // top card is half the width: sizes follow both its height and its width
+    var bw = el.clientWidth;
+    var word = Math.max(16, Math.min(24, Math.floor(bh / 5.2), Math.floor(bw / 8)));
+    var dist = Math.max(22, Math.min(SIZE.DIST, Math.floor(bh / 2.8), Math.floor(bw / 4.4)));
+    var det  = Math.max(15, Math.min(20, Math.floor(bh / 6), Math.floor(bw / 9)));
+    var temp = Math.max(18, Math.min(Math.floor(dist * 0.8), 40));
+    var row = !opts.top;
+    if (row) {   // one line: every part the same size, fitted to the row height
+      var rs = Math.max(14, Math.min(21, Math.floor(el.clientHeight * 0.42)));
+      word = dist = det = temp = rs;
+    }
     q('.b-word').style.fontSize = word + 'px';
 
     if (!item) {
-      el.className = 'd-band b-empty no-word';
+      el.className = 'd-band b-empty no-word' + (row ? ' b-row' : '');
       ['.b-temp', '.b-dist'].forEach(function (c) { setFit(q(c), '', dist, 16); });
       setFit(q('.b-det'), opts.firstEmpty ? 'Rohkem jaamu pole' : '', det, 16);
       return;
@@ -1255,12 +1265,11 @@
     var loud = opts.top && level !== 'OK';
     var cls = 'd-band ' + (loud ? BAND_CLASS[level] : 'b-quiet ' + (QUIET_CLASS[level] || ''));
     if (level === 'OK') cls += ' no-word';
-    var tight = !opts.top && level !== 'OK' && bh < 70;
-    if (tight) cls += ' tight';
+    if (row) cls += ' b-row';
     el.className = cls;
 
     var rt = a.road_temp != null ? parseFloat(a.road_temp) : null;
-    setFit(q('.b-temp'), level === 'NONE' ? '—' : fmtTempShort(rt), temp, 20);
+    setFit(q('.b-temp'), level === 'NONE' ? '—' : fmtTempShort(rt), temp, row ? temp : 20);
 
     if (level !== 'OK') {
       var iconKey = LEVELS[level].icon, ico = q('.b-ico');
@@ -1268,9 +1277,7 @@
       setFit(q('.b-wtext'), BAND_WORD[level], word, 14);
     }
 
-    // quiet rows with a status word have three lines to fit: shrink the distance a little
-    if (!opts.top && level !== 'OK' && !tight) dist = Math.max(18, Math.min(dist, Math.floor(bh / 3.4)));
-    setFit(q('.b-dist'), fmtKm(item.dist), dist, 18);
+    setFit(q('.b-dist'), fmtKm(item.dist), dist, row ? dist : 18);
 
     var name = a.site_name || 'Jaam', what = '';
     if (opts.grey) what = opts.top ? opts.grey : '';   // reason shown once, in the top block
@@ -1286,6 +1293,12 @@
     parts.push(name);
     if (what) parts.push(what);
     var detEl = q('.b-det');
+    if (row) {   // one line: text is cut with an ellipsis instead of shrinking
+      var dt = esc(parts.join(' · '));
+      if (detEl.dataset.t !== dt) { detEl.innerHTML = dt; detEl.dataset.t = dt; }
+      detEl.style.fontSize = det + 'px';
+      return;
+    }
     setFit(detEl, esc(parts.join(' · ').slice(0, 30)), det, 15);
     if (detEl.scrollWidth > detEl.clientWidth + 1) setFit(detEl, esc(parts.slice(0, 2).join(' · ').slice(0, 30)), det, 15);
   }
@@ -1585,7 +1598,7 @@
 
   // ─── Drive log (bottom third + "Kopeeri logi") ───────────────────────────
   // Entries: { t: time, k: type, x: text (may hold \n for continuation lines) }
-  var LOG_KEY = 'teeolud-log', LOG_MAX = 500, LOG_SHOW = 10;
+  var LOG_KEY = 'teeolud-log', LOG_MAX = 500, LOG_SHOW = 100;
   var LOG_GPS_MS = 30 * 1000, LOG_GPS_M = 500;     // GPS line every 30 s or 500 m
   var logBuf = [];
   try { logBuf = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); } catch (e) { logBuf = []; }
@@ -1612,11 +1625,14 @@
       var ls = logLines(logBuf[i]);
       for (var j = 0; j < ls.length && out.length < LOG_SHOW; j++) out.push(ls[j]);
     }
+    var oldTop = el.scrollTop, oldH = el.scrollHeight;
     el.innerHTML = out.map(function (l) {
       return l.first
         ? '<div class="lg t-' + l.k + '">' + hms(l.t) + ' ' + l.k + ' ' + esc(l.x) + '</div>'
         : '<div class="lg c">' + esc(l.x) + '</div>';
     }).join('');
+    // newest is on top; if you have scrolled back, stay on the same entry
+    if (oldTop > 2) el.scrollTop = oldTop + (el.scrollHeight - oldH);
   }
   // Copied text: oldest first, a date line when the day changes
   function logText() {
