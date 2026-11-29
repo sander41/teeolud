@@ -239,7 +239,7 @@
 
   /* ───────── Driving mode — design B (fixed layout, no scrolling, no animation) ───────── */
   #drive {
-    --bg: #0E1013; --fg: #ECEAE3; --fg2: #D9D7D0; --fg3: #8A8F9B; --btn: #1C1F25; --line: #2A2E36;
+    --bg: #0E1013; --fg: #ECEAE3; --fg2: #D9D7D0; --fg3: #8A8F9B; --btn: #1C1F25; --line: #2A2E36; --dbg-bg: #15171C;
     --none-bg: #4A4E57; --none-fg: #ECEAE3; --bad: #FF8F80;
     --q-ice: #F07A6A; --q-warn: #E0B04A; --q-none: #A3A8B3;
     position: fixed; inset: 0; z-index: 5000;
@@ -248,12 +248,14 @@
     font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
     display: none;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr) auto auto;
+    /* blocks in the top two thirds, debug panel in the bottom third */
+    grid-template-rows: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto auto minmax(0, 1.9fr);
+    gap: 8px;
     gap: 10px; overflow: hidden;
     padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
   }
   #drive.light {
-    --bg: #F4F1EA; --fg: #1A1D22; --fg2: #2B2F38; --fg3: #5E6370; --btn: #E4E0D6; --line: #D2CDC1;
+    --bg: #F4F1EA; --fg: #1A1D22; --fg2: #2B2F38; --fg3: #5E6370; --btn: #E4E0D6; --line: #D2CDC1; --dbg-bg: #ECE8DF;
     --none-bg: #6B6F78; --none-fg: #F4F1EA; --bad: #B3261E;
     --q-ice: #B3261E; --q-warn: #8A5A00; --q-none: #5E6370;
   }
@@ -295,9 +297,22 @@
   .d-meta { flex: 1; min-width: 0; text-align: center; }
   .d-gps  { flex-shrink: 0; font-weight: 700; white-space: nowrap; }
   .d-meta.bad, .d-gps.bad { color: var(--bad); font-weight: 700; }
+  .d-refresh svg { width: 24px; height: 24px; }
+  .d-refresh.busy { opacity: 0.4; }
+  .d-debug {
+    background: var(--dbg-bg); border: 1px solid var(--line); border-radius: 14px;
+    padding: 8px 10px; overflow: hidden;
+    font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; color: var(--fg3);
+    font-variant-numeric: tabular-nums;
+  }
+  .d-debug .dh { color: var(--fg3); opacity: 0.8; margin-top: 4px; letter-spacing: 0.05em; }
+  .d-debug .dh:first-child { margin-top: 0; }
+  .d-debug .dr { display: flex; justify-content: space-between; gap: 8px; color: var(--fg2); white-space: nowrap; }
+  .d-debug .dr span:last-child { overflow: hidden; text-overflow: ellipsis; text-align: right; }
+  .d-debug .bad { color: var(--bad); }
   .d-stop {
-    min-height: 60px; border-radius: 20px; border: none;
-    background: var(--btn); color: var(--fg); font-family: inherit; font-weight: 700; font-size: 26px;
+    min-height: 48px; border-radius: 20px; border: none;
+    background: var(--btn); color: var(--fg); font-family: inherit; font-weight: 800; font-size: 22px;
     cursor: pointer; touch-action: manipulation;
   }
 
@@ -391,8 +406,10 @@
     <button type="button" class="d-theme" id="d-theme" aria-label="Vaheta heledat ja tumedat"></button>
     <div class="d-meta d-fit" id="d-meta">Andmed –</div>
     <div class="d-gps" id="d-gps">GPS …</div>
+    <button type="button" class="d-theme d-refresh" id="d-refresh" aria-label="Uuenda andmed ja asukoht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
   </div>
   <button type="button" class="d-stop" id="d-stop">Lõpeta</button>
+  <div class="d-debug" id="d-debug" aria-hidden="true"></div>
 </div>
 
 <div id="loading"><div class="spinner"></div><div class="loading-text" id="loading-text">Laen…</div></div>
@@ -928,7 +945,7 @@
     ICE_MAX_C:          0,              // road ≤ 0 °C  → ice rules
     CAUTION_MAX_C:      2,              // road 0…+2 °C → caution rule
     REMINDER_M:         2000,           // voice reminder at about 2 km
-    GPS_INTERVAL_MS:    60 * 1000,      // read GPS every 60 s
+    GPS_INTERVAL_MS:    60 * 1000,      // backup GPS read every 60 s (tracking is continuous)
     GPS_LOST_MS:        2 * 60 * 1000,  // no fix for 2 min → no data
     DATA_REFRESH_MS:    5 * 60 * 1000,  // re-fetch Tarktee every 5 min
     DATA_MAX_AGE_MS:    30 * 60 * 1000, // download older than 30 min → no data
@@ -1024,7 +1041,11 @@
     on: false, sim: false, along: 0, lastAlongForSpeed: null,
     lastFixAt: 0, speed: null, timers: [], wakeLock: null,
     spoken: {}, dataLostSaid: false, voice: null, voiceReady: false,
-    notices: [], noticeUntil: 0, lastGrey: false
+    notices: [], noticeUntil: 0, lastGrey: false,
+    // driving order + debug
+    maxAlong: 0, passed: {}, passedNames: [], watchId: null, fix: null,
+    dataTimer: null, nextDataAt: 0, lastDataTry: 0, lastDataErr: '',
+    lastTickAt: 0, lastGpsAt: 0, dbgTimer: null
   };
 
   // ─── Position on route ───────────────────────────────────────────────────
@@ -1157,15 +1178,22 @@
   function evaluate() {
     if (!drv.on || !currentRoute) return;
     var now = Date.now();
+    drv.maxAlong = Math.max(drv.maxAlong, drv.along);
     var gpsLost = !drv.sim && (!drv.lastFixAt || now - drv.lastFixAt > DRIVE.GPS_LOST_MS);
     var dataOld = !lastFetchOk || now - lastFetchOk > DRIVE.DATA_MAX_AGE_MS;
 
     var upcoming = [], hazards = [];
     routeStations.forEach(function (st) {
       var d = st._along - drv.along;
-      if (d < -DRIVE.PASSED_TOL_M) return;
-      var c = classify(st.attributes, now);
       var key = (st.attributes.site_name || '') + '|' + Math.round(st._along);
+      // Driving order: a station behind your furthest point on the route is passed for good
+      if (drv.passed[key]) return;
+      if (st._along < drv.maxAlong - DRIVE.PASSED_TOL_M) {
+        drv.passed[key] = true;
+        drv.passedNames.push(st.attributes.site_name || 'Jaam');
+        return;
+      }
+      var c = classify(st.attributes, now);
       var item = { st: st, c: c, dist: Math.max(0, d), key: key + '|' + c.level };
       upcoming.push(item);
       if (d <= DRIVE.LOOKAHEAD_M && (c.level === 'ICE' || c.level === 'CAUTION')) hazards.push(item);
@@ -1198,7 +1226,7 @@
     var ageMin = lastFetchOk ? Math.floor((now - lastFetchOk) / 60000) : null;
     if (drv.currentNotice && now < drv.noticeUntil) {
       metaEl.classList.remove('bad');
-      setFit(metaEl, esc(drv.currentNotice), 20, 14);
+      setFit(metaEl, esc(drv.currentNotice), 18, 11);
     } else {
       drv.currentNotice = null;
       metaEl.classList.toggle('bad', dataOld);
@@ -1207,6 +1235,8 @@
     gpsEl.classList.toggle('bad', gpsLost);
     gpsEl.style.fontSize = '20px';
     gpsEl.textContent = drv.sim ? 'GPS sim' : (gpsLost ? 'GPS ✕' : 'GPS ✓');
+
+    renderDebug();
 
     if (grey) {
       if (!drv.dataLostSaid) { say('Teeolu andmed puuduvad.'); drv.dataLostSaid = true; }
@@ -1262,27 +1292,96 @@
     var p = projectOnRoute(pos.coords.latitude, pos.coords.longitude);
     var prevAlong = drv.along, prevAt = drv.lastFixAt;
     drv.along = Math.max(0, p.along);
+    drv.maxAlong = Math.max(drv.maxAlong, drv.along);
     // Speed: GPS speed if given, else from progress along the route
     if (pos.coords.speed != null && !isNaN(pos.coords.speed)) drv.speed = pos.coords.speed;
     else if (prevAt && now > prevAt) drv.speed = Math.max(0, (drv.along - prevAlong) / ((now - prevAt) / 1000));
     drv.lastFixAt = now;
+    drv.gpsErr = '';
+    drv.fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, off: p.d };
     evaluate();
   }
-  function readGps() {
+  function onGpsError(err) {
+    drv.gpsErr = err && err.code === 1 ? 'luba puudub' : 'viga';
+    evaluate();
+  }
+  // Continuous tracking so passed stations drop out promptly
+  function startGpsWatch() {
     if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition(onFix, function () { evaluate(); },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+    drv.watchId = navigator.geolocation.watchPosition(onFix, onGpsError,
+      { enableHighAccuracy: true, timeout: 30000, maximumAge: 5000 });
+  }
+  // One-off read: backup every 60 s, and the refresh button
+  function readGps(fresh) {
+    if (!navigator.geolocation) return;
+    drv.lastGpsAt = Date.now();
+    navigator.geolocation.getCurrentPosition(onFix, onGpsError,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: fresh === true ? 0 : 10000 });
   }
 
   // ─── Data refresh ────────────────────────────────────────────────────────
   async function refreshData() {
     if (!currentRoute) return;
+    drv.lastDataTry = Date.now();
     try {
       var results = await Promise.all([fetchWeatherStations(), fetchCameraStations()]);
       routeStations = withAlong(buildMatched(results[0].features, results[1], currentRoute.coords), currentRoute);
       lastFetchOk = Date.now();
-    } catch (e) { /* keep old data; grey state appears after 30 min */ }
+      drv.lastDataErr = '';
+    } catch (e) { drv.lastDataErr = 'viga'; /* keep old data; grey state appears after 30 min */ }
     evaluate();
+  }
+  function scheduleData() {
+    clearTimeout(drv.dataTimer);
+    drv.nextDataAt = Date.now() + DRIVE.DATA_REFRESH_MS;
+    drv.dataTimer = setTimeout(function () { refreshData().then(scheduleData); }, DRIVE.DATA_REFRESH_MS);
+  }
+
+  // ─── Refresh button: new data + new position now ─────────────────────────
+  var refreshBtn = document.getElementById('d-refresh');
+  refreshBtn.addEventListener('click', function () {
+    if (!drv.on || refreshBtn.classList.contains('busy')) return;
+    refreshBtn.classList.add('busy');
+    if (!drv.sim) readGps(true);
+    refreshData().then(function () {
+      scheduleData();
+      refreshBtn.classList.remove('busy');
+      renderDebug();
+    });
+  });
+
+  // ─── Debug panel (bottom third) ──────────────────────────────────────────
+  function hms(t) { if (!t) return '–'; var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function countdown(t) {
+    if (!t) return '–';
+    var sec = Math.max(0, Math.round((t - Date.now()) / 1000));
+    return Math.floor(sec / 60) + ':' + pad(sec % 60);
+  }
+  function row(label, value, bad) {
+    return '<div class="dr"><span>' + label + '</span><span' + (bad ? ' class="bad"' : '') + '>' + value + '</span></div>';
+  }
+  function renderDebug() {
+    var el = document.getElementById('d-debug');
+    if (!drv.on || !el) return;
+    var now = Date.now(), f = drv.fix, h = '';
+    h += '<div class="dh">UUENDUSED · viimane / järgmine</div>';
+    h += row('Andmed', hms(lastFetchOk) + ' · ' + countdown(drv.nextDataAt) + (drv.lastDataErr ? ' · viga' : ''), !!drv.lastDataErr);
+    var gpsStale = !drv.sim && (!drv.lastFixAt || now - drv.lastFixAt > DRIVE.GPS_LOST_MS);
+    h += row('GPS', drv.sim ? 'simulatsioon' : hms(drv.lastFixAt) + ' · pidev' + (drv.gpsErr ? ' · ' + drv.gpsErr : ''), gpsStale);
+    h += row('Ekraan', hms(drv.lastTickAt) + ' · ' + countdown(drv.lastTickAt ? drv.lastTickAt + DRIVE.TICK_MS : 0));
+    h += '<div class="dh">ASUKOHT</div>';
+    if (f && !drv.sim) {
+      h += row('Lat / lon', f.lat.toFixed(4) + ' / ' + f.lng.toFixed(4));
+      h += row('Täpsus · kiirus', '±' + Math.round(f.acc) + ' m · ' + (drv.speed != null ? Math.round(drv.speed * 3.6) + ' km/h' : '–'));
+    } else {
+      h += row('Lat / lon', drv.sim ? 'simulatsioon' : 'ootan GPS-i');
+      h += row('Täpsus · kiirus', drv.sim ? 'marsruudi keskmine' : '–');
+    }
+    h += row('Marsruudil', (drv.along / 1000).toFixed(1) + ' / ' + Math.round(currentRoute.total / 1000) + ' km' +
+             (f && !drv.sim ? ' · ' + Math.round(f.off) + ' m teest' : ''), f && !drv.sim && f.off > 300);
+    var pn = drv.passedNames.slice(-2).join(', ');
+    h += row('Möödutud', drv.passedNames.length ? esc((drv.passedNames.length > 2 ? '… ' : '') + pn) : '–');
+    el.innerHTML = h;
   }
 
   // ─── Wake lock ───────────────────────────────────────────────────────────
@@ -1370,6 +1469,8 @@
     drv.on = true;
     drv.sim = simToggle.checked;
     drv.along = 0; drv.speed = null; drv.lastFixAt = 0;
+    drv.maxAlong = 0; drv.passed = {}; drv.passedNames = []; drv.fix = null; drv.gpsErr = '';
+    drv.lastTickAt = 0; drv.lastDataErr = '';
     drv.spoken = {}; drv.dataLostSaid = false;
     drv.notices = []; drv.noticeUntil = 0; drv.currentNotice = null;
     applyTheme(getTheme());
@@ -1377,16 +1478,19 @@
     document.body.style.overflow = 'hidden';
 
     if (!drv.sim) {
-      if (navigator.geolocation) readGps();
-      drv.timers.push(setInterval(readGps, DRIVE.GPS_INTERVAL_MS));
+      startGpsWatch();
+      readGps();
+      drv.timers.push(setInterval(readGps, DRIVE.GPS_INTERVAL_MS));   // backup if tracking stalls
     } else {
       drv.timers.push(setInterval(function () {
         drv.along = Math.min(currentRoute.total, drv.along + DRIVE.SIM_STEP_M);
         evaluate();
       }, DRIVE.SIM_INTERVAL_MS));
     }
-    drv.timers.push(setInterval(refreshData, DRIVE.DATA_REFRESH_MS));
-    drv.timers.push(setInterval(evaluate, DRIVE.TICK_MS));
+    scheduleData();
+    drv.timers.push(setInterval(function () { drv.lastTickAt = Date.now(); evaluate(); }, DRIVE.TICK_MS));
+    drv.lastTickAt = Date.now();
+    drv.timers.push(setInterval(renderDebug, 1000));   // debug countdowns only
 
     requestWakeLock().then(function (ok) {
       if (!ok) drv.notices.push('Lülita automaatlukk välja');
@@ -1405,6 +1509,9 @@
     drv.on = false;
     drv.timers.forEach(clearInterval);
     drv.timers = [];
+    clearTimeout(drv.dataTimer); drv.dataTimer = null; drv.nextDataAt = 0;
+    if (drv.watchId != null && navigator.geolocation) navigator.geolocation.clearWatch(drv.watchId);
+    drv.watchId = null;
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     if (drv.wakeLock) { try { drv.wakeLock.release(); } catch (e) {} drv.wakeLock = null; }
     document.getElementById('drive').classList.remove('on');
