@@ -1519,6 +1519,8 @@
       drv.currentNotice = null;
       metaEl.classList.toggle('bad', dataOld);
       setFit(metaEl, 'Andmed ' + (ageMin === null ? '–' : ageMin + ' min'), 17, 11);
+      // narrow phones: drop the word "Andmed" rather than cut the number
+      if (metaEl.scrollWidth > metaEl.clientWidth + 1) setFit(metaEl, (ageMin === null ? '–' : ageMin + ' min'), 17, 11);
     }
     gpsEl.classList.toggle('bad', gpsLost);
     gpsEl.style.fontSize = '16px';
