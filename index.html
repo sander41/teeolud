@@ -243,7 +243,7 @@
 
   /* ───────── Driving mode — design B (fixed layout, no scrolling, no animation) ───────── */
   #drive {
-    --bg: #0E1013; --fg: #ECEAE3; --fg2: #D9D7D0; --fg3: #8A8F9B; --btn: #1C1F25; --line: #2A2E36; --dbg-bg: #15171C;
+    --bg: #000000; --fg: #ECEAE3; --fg2: #D9D7D0; --fg3: #8A8F9B; --btn: #1C1F25; --line: #2A2E36; --dbg-bg: #15171C;
     --none-bg: #4A4E57; --none-fg: #ECEAE3; --bad: #FF8F80;
     --q-ice: #F07A6A; --q-warn: #E0B04A; --q-none: #A3A8B3;
     position: fixed; inset: 0; z-index: 5000;
@@ -355,7 +355,7 @@
   .d-debug .t-MÖÖDA { color: #4FB37A; }
   #drive.light .d-debug .t-MÖÖDA { color: #2A7D3F; }
   .d-debug .t-OLEK, .d-debug .t-VIGA { color: var(--q-ice); }
-  .d-debug .t-TABLOO, .d-debug .t-EES { color: var(--q-warn); }
+  .d-debug .t-TABLOO, .d-debug .t-EES, .d-debug .t-TEE { color: var(--q-warn); }
   .d-debug .t-GPS, .d-debug .t-ANDMED, .d-debug .t-START, .d-debug .t-STOPP { color: var(--fg2); }
   .d-debug .dh { color: var(--fg3); opacity: 0.8; margin-top: 4px; letter-spacing: 0.05em; }
   .d-debug .dh:first-child { margin-top: 0; }
@@ -490,6 +490,9 @@
     'https://tarktee.ee/tarktee/rest/services/tram/vms_traffic_signs' + TARKTEE_QUERY,
     'https://tarktee.ee/tarktee/rest/services/vms_traffic_signs' + TARKTEE_QUERY
   ];
+  // Road-user reports (layer 0) and accidents (layer 1) from Tarktee's operative info
+  var TARKTEE_REPORT_URLS = ['https://tarktee.ee/tarktee/rest/services/tram/operative_info' + TARKTEE_QUERY];
+  var TARKTEE_ACCIDENT_URLS = ['https://tarktee.ee/tarktee/rest/services/tram/operative_info' + TARKTEE_QUERY.replace('/MapServer/0/', '/MapServer/1/')];
   var TARKTEE_WAZE_URLS = [
     'https://tarktee.ee/tarktee/rest/services/tram/waze' + TARKTEE_QUERY,
     'https://tarktee.ee/tarktee/rest/services/waze' + TARKTEE_QUERY
@@ -745,7 +748,21 @@
     VMS_ANGLE_OFFSET: 0,
     VMS_ANGLE_TOL:   60
   };
-  var VMS_WORD = { slipperyRoad: 'Libe tee', animalsOnRoad: 'Loomad teel', otherDangers: 'Muu oht', roadworks: 'Teetööd' };
+  var VMS_WORD = { slipperyRoad: 'Libe tee', animalsOnRoad: 'Loomad teel', otherDangers: 'Muu oht', roadworks: 'Teetööd',
+    snow: 'Lumi', queue: 'Ummik' };
+  // Road-user report types (worktype_code) → short Estonian label
+  function reportWord(code) {
+    var c = String(code || '').toUpperCase();
+    if (/ROADKILL|CARCASS|DEAD/.test(c)) return 'Hukkunud loom';
+    if (/ANIMAL/.test(c)) return 'Loom teel';
+    if (/TREE/.test(c)) return 'Puu teel';
+    if (/OBJECT|DEBRIS|CARGO/.test(c)) return 'Ese teel';
+    if (/POT_?HOLE|HOLE|DAMAGE/.test(c)) return 'Auk teel';
+    if (/ICE|SLIP|SNOW/.test(c)) return 'Libe tee';
+    if (/WATER|FLOOD/.test(c)) return 'Vesi teel';
+    if (/SIGN|LIGHT/.test(c)) return 'Liiklusmärk katki';
+    return 'Teade teel';
+  }
   var WAZE_WORD = { HAZARD_ON_ROAD_POT_HOLE: 'Auk teel', HAZARD_ON_ROAD_OBJECT: 'Ese teel',
     HAZARD_ON_ROAD_ICE: 'Jää teel', HAZARD_ON_ROAD_CAR_STOPPED: 'Seisev auto', HAZARD_ON_SHOULDER_CAR_STOPPED: 'Seisev auto',
     HAZARD_WEATHER_FOG: 'Udu', ACCIDENT_MINOR: 'Õnnetus', ACCIDENT_MAJOR: 'Õnnetus', ROAD_CLOSED_EVENT: 'Tee suletud',
@@ -758,7 +775,7 @@
     if (/^ROAD_CLOSED/.test(t)) return 'Tee suletud';
     return 'Oht teel';
   }
-  var routeSigns = [], routeWaze = [], warnInfo = { vms: 0, vmsDir: 0, vmsOther: 0, waze: 0, src: '' };
+  var routeSigns = [], routeWaze = [], routeEvents = [], warnInfo = { vms: 0, vmsDir: 0, vmsOther: 0, waze: 0, acc: 0, rep: 0, src: '' };
 
   function bearingAt(coords, pos) {
     var i = Math.min(Math.floor(pos), coords.length - 2);
@@ -772,6 +789,9 @@
     var out = { vms: [], waze: [], src: '' };
     try { var v = await fetchLayer(TARKTEE_VMS_URLS); out.vms = v.features; out.src = v._src; } catch (e) {}
     try { var w = await fetchLayer(TARKTEE_WAZE_URLS); out.waze = w.features; } catch (e) {}
+    out.reports = []; out.accidents = [];
+    try { out.reports = (await fetchLayer(TARKTEE_REPORT_URLS)).features; } catch (e) {}
+    try { out.accidents = (await fetchLayer(TARKTEE_ACCIDENT_URLS)).features; } catch (e) {}
     return out;
   }
   function matchWarnings(raw, route) {
@@ -800,9 +820,42 @@
       waze.push({ a: a, along: alongFromIdx(route, r.routeIdx), off: r.distM, id: 'w' + (a.waze_id || a.objectid) });
     });
     signs.sort(function (x, y) { return x.along - y.along; });
+    // One gantry is several records at the same spot (speed panel, warning panel…):
+    // merge records within 40 m into one sign — speed from one, warning from another.
+    var merged = [];
+    signs.forEach(function (sg) {
+      var g = merged[merged.length - 1];
+      if (g && sg.along - g.along < 40) {
+        if (g.a.speed_limit == null && sg.a.speed_limit != null) g.a.speed_limit = sg.a.speed_limit;
+        if (!g.a.warning && sg.a.warning) g.a.warning = sg.a.warning;
+        return;
+      }
+      merged.push({ a: Object.assign({}, sg.a), along: sg.along, off: sg.off, id: sg.id });
+    });
+    signs = merged;
     waze.sort(function (x, y) { return x.along - y.along; });
-    routeSigns = signs; routeWaze = waze;
-    warnInfo = { vms: signs.length, vmsDir: dirOk, vmsOther: dirOther, waze: waze.length, src: raw.src };
+    // Accidents and road-user reports along the route
+    var events = [];
+    (raw.accidents || []).forEach(function (f) {
+      var g = f.geometry; if (!g || g.x == null) return;
+      var ll = lcc3301ToWgs84(g.x, g.y), r = stationDistToRoute(ll[0], ll[1], coords);
+      if (r.distM > WARN.WAZE_MAX_OFF_M + 30) return;
+      var imp = String(f.attributes.importance || '');
+      events.push({ along: alongFromIdx(route, r.routeIdx), id: 'a' + f.attributes.objectid,
+                    word: 'Õnnetus', cls: imp === 'H' ? 'w-ice' : 'w-warn', ico: 'warn', kind: 'acc' });
+    });
+    (raw.reports || []).forEach(function (f) {
+      var g = f.geometry; if (!g || g.x == null) return;
+      var ll = lcc3301ToWgs84(g.x, g.y), r = stationDistToRoute(ll[0], ll[1], coords);
+      if (r.distM > WARN.WAZE_MAX_OFF_M + 30) return;
+      events.push({ along: alongFromIdx(route, r.routeIdx), id: 'r' + f.attributes.objectid,
+                    word: reportWord(f.attributes.worktype_code), cls: 'w-warn', ico: 'warn', kind: 'rep' });
+    });
+    events.sort(function (x, y) { return x.along - y.along; });
+    routeSigns = signs; routeWaze = waze; routeEvents = events;
+    warnInfo = { vms: signs.length, vmsDir: dirOk, vmsOther: dirOther, waze: waze.length,
+                 acc: events.filter(function (e) { return e.kind === 'acc'; }).length,
+                 rep: events.filter(function (e) { return e.kind === 'rep'; }).length, src: raw.src };
   }
 
   // ─── Station matching (shared by planning and driving mode) ──────────────
@@ -1005,6 +1058,7 @@
 
       // Keep the route and stations for driving mode
       currentRoute = makeRoute(coords, summary);
+      currentRoute.destCoord = coords2[1];
       routeStations = withAlong(matched, currentRoute);
       matchWarnings(results[2], currentRoute);
       lastFetchOk = Date.now();
@@ -1069,6 +1123,9 @@
     SIM_INTERVAL_MS:    3000,           // simulation: move every 3 s
     SIM_STEP_M:         500,            // simulation: 500 m per step
     NOTICE_MS:          8000,           // one-time notices stay this long
+    OFF_ROUTE_M:        150,            // further than this from the route line = off the route
+    OFF_ROUTE_MS:       20000,          // ...for this long → plan a new route from GPS
+    REROUTE_GAP_MS:     60000,          // at most one new route per minute
     PX_PER_MM:          6.3             // CSS px per mm on a typical phone
   };
   var SIZE = {
@@ -1349,6 +1406,10 @@
         if (sg.a.warning && d > 30 && d <= DRIVE.LOOKAHEAD_M)
           ahead.push({ id: sg.id, d: d, word: VMS_WORD[sg.a.warning] || sg.a.warning, cls: vmsClass(sg.a.warning), ico: 'warn' });
       });
+      routeEvents.forEach(function (ev) {
+        var d = ev.along - pos;
+        if (d > 0 && d <= DRIVE.LOOKAHEAD_M) ahead.push({ id: ev.id, d: d, word: ev.word, cls: ev.cls, ico: ev.ico });
+      });
       routeWaze.forEach(function (wz) {
         var d = wz.along - pos;
         if (d > 0 && d <= DRIVE.LOOKAHEAD_M) ahead.push({ id: wz.id, d: d, word: wazeWord(wz.a.alert_type), cls: 'w-waze', ico: 'waze' });
@@ -1410,10 +1471,10 @@
     var grey = gpsLost ? (drv.lastFixAt ? 'GPS puudub' : 'Ootan GPS-i')
              : dataOld ? 'Andmed vananenud' : '';
 
-    // Top block: nearest hazard within 30 km; otherwise the next station (quiet).
-    // Below it: the next stations in road order, quiet, skipping the one already on top.
-    var top = (!grey && hazards[0]) || upcoming[0] || null;
-    var rest = upcoming.filter(function (u) { return u !== top; });
+    // Road order: top block = next station, rows 2–3 = the two after it.
+    // The top block is loud (full colour) when that station has a warning.
+    var top = upcoming[0] || null;
+    var rest = upcoming.slice(1);
 
     // Log: status changes per station, top block, grey state, GPS lost
     upcoming.forEach(function (u) {
@@ -1457,10 +1518,10 @@
     } else {
       drv.currentNotice = null;
       metaEl.classList.toggle('bad', dataOld);
-      setFit(metaEl, 'Andmed ' + (ageMin === null ? '–' : ageMin + ' min'), 22, 14);
+      setFit(metaEl, 'Andmed ' + (ageMin === null ? '–' : ageMin + ' min'), 17, 11);
     }
     gpsEl.classList.toggle('bad', gpsLost);
-    gpsEl.style.fontSize = '20px';
+    gpsEl.style.fontSize = '16px';
     gpsEl.textContent = drv.sim ? 'GPS sim' : (gpsLost ? 'GPS ✕' : 'GPS ✓');
 
     if (grey) {
@@ -1517,8 +1578,19 @@
     var now = Date.now();
     var p = projectOnRoute(pos.coords.latitude, pos.coords.longitude);
     var prevAlong = drv.along, prevAt = drv.lastFixAt;
-    drv.along = Math.max(0, p.along);
-    drv.maxAlong = Math.max(drv.maxAlong, drv.along);
+    // Off the route (another road): don't move along the old route — it would snap you
+    // to its nearest bit, maybe far ahead. After 20 s off it, plan a new route.
+    var slack = Math.max(0, Math.min(pos.coords.accuracy || 0, 100));
+    var off = p.d > DRIVE.OFF_ROUTE_M + slack;
+    if (off) {
+      if (!drv.offSince) { drv.offSince = now; log('TEE', 'väljas · ' + Math.round(p.d) + ' m marsruudist'); }
+      if (now - drv.offSince >= DRIVE.OFF_ROUTE_MS) reroute(pos);
+    } else {
+      if (drv.offSince) log('TEE', 'tagasi marsruudil');
+      drv.offSince = 0;
+      drv.along = Math.max(0, p.along);
+      drv.maxAlong = Math.max(drv.maxAlong, drv.along);
+    }
     // Speed: GPS speed if given, else from progress along the route
     if (pos.coords.speed != null && !isNaN(pos.coords.speed)) drv.speed = pos.coords.speed;
     else if (prevAt && now > prevAt) drv.speed = Math.max(0, (drv.along - prevAlong) / ((now - prevAt) / 1000));
@@ -1530,7 +1602,7 @@
                                             (pos.coords.latitude - drv.lastLogFix.lat) * LAT_M) : Infinity;
     if (drv.forceGpsLog || !drv.lastLogFix || now - drv.lastLogFix.t >= LOG_GPS_MS || moved >= LOG_GPS_M) {
       log('GPS', c2(pos.coords.latitude) + '/' + c2(pos.coords.longitude) + ' ±' + Math.round(pos.coords.accuracy) + 'm ' +
-          (drv.speed != null ? Math.round(drv.speed * 3.6) : 0) + 'km/h');
+          (drv.speed != null ? Math.round(drv.speed * 3.6) : 0) + 'km/h · teest ' + Math.round(p.d) + 'm');
       drv.lastLogFix = { t: now, lat: pos.coords.latitude, lng: pos.coords.longitude };
       drv.forceGpsLog = false;
     }
@@ -1538,6 +1610,37 @@
     drv.gpsErr = '';
     drv.fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy, off: p.d };
     evaluate();
+  }
+  // New route from where you are to the same destination; stations, signs and Waze are matched again
+  async function reroute(pos) {
+    var now = Date.now();
+    if (drv.rerouting || !currentRoute || !currentRoute.destCoord) return;
+    if (drv.lastRerouteAt && now - drv.lastRerouteAt < DRIVE.REROUTE_GAP_MS) return;
+    drv.rerouting = true; drv.lastRerouteAt = now;
+    var from = [pos.coords.longitude, pos.coords.latitude];
+    try {
+      var rd = await getRoute(from, currentRoute.destCoord);
+      var feat = rd.features[0];
+      var results = await Promise.all([fetchWeatherStations(), fetchCameraStations(), fetchRoadWarnings()]);
+      if (!drv.on) return;
+      var dest = currentRoute.destName, destCoord = currentRoute.destCoord;
+      currentRoute = makeRoute(feat.geometry.coordinates, feat.properties.summary);
+      currentRoute.destName = dest; currentRoute.destCoord = destCoord;
+      routeStations = withAlong(buildMatched(results[0].features, results[1], currentRoute.coords), currentRoute);
+      matchWarnings(results[2], currentRoute);
+      lastFetchOk = Date.now(); drv.dataSrc = results[0]._src;
+      // Fresh start on the new route: nothing passed yet, you are at its beginning
+      drv.along = 0; drv.maxAlong = 0; drv.passed = {}; drv.offSince = 0;
+      drv.signLogged = ''; drv.nextLogged = null; drv.topLogged = '';
+      if (routeLayer) { map.removeLayer(routeLayer); routeLayer = L.geoJSON(rd, { style: { color: '#2a7d3f', weight: 5, opacity: 0.75 } }).addTo(map); }
+      log('TEE', 'UUS MARSRUUT → ' + (dest || '') + ' ' + Math.round(currentRoute.total / 1000) + ' km\n' + logStations());
+      logData('uus marsruut');
+      evaluate();
+    } catch (e) {
+      log('VIGA', 'UUS MARSRUUT: ' + ((e && e.message) || 'viga'));
+    } finally {
+      drv.rerouting = false;
+    }
   }
   function onGpsError(err) {
     var e = err && err.code === 1 ? 'luba puudub' : err && err.code === 3 ? 'aegus' : 'viga';
@@ -1675,7 +1778,8 @@
     routeStations.forEach(function (st) { var t = st.attributes.measurement_time; if (t && t > newest) newest = t; });
     log('ANDMED', kind + ' · ' + (drv.dataSrc || '?') + ' · ' + routeStations.length + ' jaama' +
         (newest ? '\nuusim mõõtmine ' + hms(newest).slice(0, 5) : '') +
-        '\ntablood ' + warnInfo.vms + ' (teine suund ' + warnInfo.vmsOther + ') · waze ' + warnInfo.waze);
+        '\ntablood ' + warnInfo.vms + ' (teine suund ' + warnInfo.vmsOther + ') · waze ' + warnInfo.waze +
+        ' · õnnetused ' + warnInfo.acc + ' · teated ' + warnInfo.rep);
   }
 
   // ─── Wake lock ───────────────────────────────────────────────────────────
@@ -1699,7 +1803,7 @@
   var MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
   function getTheme() { try { return localStorage.getItem(THEME_KEY) || 'dark'; } catch (e) { return 'dark'; } }
   var PLAN_THEME_COLOR = '#2a7d3f';
-  var DRIVE_BG = { dark: '#0E1013', light: '#F4F1EA' };
+  var DRIVE_BG = { dark: '#000000', light: '#F4F1EA' };
   // Safari (iOS 26+) tints its own bars from the page background, older Safari and
   // Chrome from theme-color, so both follow the driving screen while it is open.
   function setChrome(color) {
@@ -1767,6 +1871,7 @@
     drv.levels = {}; drv.greyLogged = ''; drv.topLogged = ''; drv.gpsLostLogged = false;
     drv.lastLogFix = null; drv.forceGpsLog = false; drv.startAt = Date.now();
     drv.signLogged = ''; drv.nextLogged = null;
+    drv.offSince = 0; drv.lastRerouteAt = 0; drv.rerouting = false;
     drv.spoken = {}; drv.dataLostSaid = false;
     drv.notices = []; drv.noticeUntil = 0; drv.currentNotice = null;
     applyTheme(getTheme());
@@ -1793,12 +1898,12 @@
     drv.lastTickAt = Date.now();
 
     requestWakeLock().then(function (ok) {
-      if (!ok) drv.notices.push('Lülita automaatlukk välja');
+
       initVoice(function (v) {
         drv.voice = v;
         drv.voiceReady = !!v;
         log('START', 'Wake Lock ' + (ok ? '✓' : '✕') + ' · eesti hääl ' + (v ? '✓' : '✕'));
-        if (!v) drv.notices.push('Eesti hääl puudub');
+
         evaluate();
       });
     });
