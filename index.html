@@ -247,6 +247,8 @@
     --none-bg: #4A4E57; --none-fg: #ECEAE3; --bad: #FF8F80;
     --q-ice: #F07A6A; --q-warn: #E0B04A; --q-none: #A3A8B3;
     position: fixed; inset: 0; z-index: 5000;
+    /* stop above Safari's floating toolbar: height = viewport with the bars shown */
+    bottom: auto; height: 100vh; height: 100svh;
     background: var(--bg); color: var(--fg);
     font-family: 'Nunito', Arial, Helvetica, sans-serif;
     font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;
@@ -254,7 +256,7 @@
     grid-template-columns: minmax(0, 1fr);
     /* blocks in the top two thirds, debug panel in the bottom third */
     /* top row (weather | sign), two one-line warnings, two one-line stations, bar (with Lõpeta), one-line log */
-    grid-template-rows: minmax(0, 1.9fr) minmax(0, 0.5fr) minmax(0, 0.5fr) minmax(0, 0.55fr) minmax(0, 0.55fr) auto 30px;
+    grid-template-rows: minmax(0, 1.9fr) minmax(0, 0.5fr) minmax(0, 0.55fr) minmax(0, 0.55fr) auto 30px;
     gap: 8px; overflow: hidden;
     padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) calc(12px + var(--safe-b)) calc(12px + var(--safe-l));
   }
@@ -304,6 +306,7 @@
   .d-toprow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; min-height: 0; }
   .d-toprow > * { min-width: 0; min-height: 0; }
   #d-band0 { padding: 8px 11px; }
+  #d-band0 .b-word { letter-spacing: 0.01em; }
   #d-band0 .b-temp { grid-row: 2; align-self: center; }
   #d-band0 .b-det { grid-column: 1 / span 2; margin-top: 2px; }
   .d-sign {
@@ -446,7 +449,6 @@
     </div>
   </div>
   <div class="d-line empty" id="d-next0"><span class="l-ico" aria-hidden="true"></span><span class="l-txt d-fit"></span><span class="l-km"></span></div>
-  <div class="d-line empty" id="d-next1"><span class="l-ico" aria-hidden="true"></span><span class="l-txt d-fit"></span><span class="l-km"></span></div>
   <div class="d-band b-empty" id="d-band1">
     <div class="b-word"><span class="b-ico" aria-hidden="true"></span><span class="d-fit b-wtext"></span></div>
     <div class="b-dist d-fit"></div>
@@ -1123,6 +1125,7 @@
     SIM_INTERVAL_MS:    3000,           // simulation: move every 3 s
     SIM_STEP_M:         500,            // simulation: 500 m per step
     NOTICE_MS:          8000,           // one-time notices stay this long
+    VOICE:              false,          // spoken warnings off (set true to bring them back)
     OFF_ROUTE_M:        150,            // further than this from the route line = off the route
     OFF_ROUTE_MS:       20000,          // ...for this long → plan a new route from GPS
     REROUTE_GAP_MS:     60000,          // at most one new route per minute
@@ -1236,6 +1239,7 @@
 
   // ─── Speech (single entry point; swap for recorded clips later) ──────────
   function say(text, distM) {
+    if (!DRIVE.VOICE) return;
     log('HÄÄL', (drv.voiceReady ? '' : '✕ ') + '"' + text.replace(/ kilomeetri pärast/, ' km pärast').replace(/\.$/, '') + '"' +
         (distM != null ? ' @' + km1(distM) : ''));
     if (!drv.voiceReady || !window.speechSynthesis) return;
@@ -1331,14 +1335,16 @@
     if (level !== 'OK') {
       var iconKey = LEVELS[level].icon, ico = q('.b-ico');
       if (ico.dataset.k !== iconKey) { ico.innerHTML = ICONS[iconKey]; ico.dataset.k = iconKey; }
-      setFit(q('.b-wtext'), BAND_WORD[level], word, 14);
+      setFit(q('.b-wtext'), BAND_WORD[level], word, opts.top ? 11 : 14);
     }
 
     setFit(q('.b-dist'), fmtKm(item.dist), dist, row ? dist : 18);
 
     var name = a.site_name || 'Jaam', what = '';
     if (opts.grey) what = opts.top ? opts.grey : '';   // reason shown once, in the top block
-    else if (level === 'NONE') what = a.measurement_time ? 'mõõdetud ' + fmtAge(a.measurement_time) : 'mõõtmised puuduvad';
+    else if (level === 'NONE') what = !a.measurement_time ? (row ? 'andmeid pole' : 'mõõtmised puuduvad')
+      : row ? fmtAge(a.measurement_time).replace(' tagasi', ' vana')      // one-line rows: "Kärevere · 2 h vana"
+      : 'mõõdetud ' + fmtAge(a.measurement_time);
     else {   // road condition is shown on every block, good ones included
       var st = String(a.road_status || '').toUpperCase();
       var pt = String(a.precipitation_type || '').toUpperCase();
@@ -1416,7 +1422,7 @@
       });
       ahead.sort(function (x, y) { return x.d - y.d; });
     }
-    for (var k = 0; k < 2; k++) {
+    for (var k = 0; k < 1; k++) {
       var el = document.getElementById('d-next' + k), it = ahead[k];
       var lh = Math.max(16, Math.min(24, Math.floor(el.clientHeight * 0.55)));
       el.style.fontSize = lh + 'px';
@@ -1904,7 +1910,7 @@
       initVoice(function (v) {
         drv.voice = v;
         drv.voiceReady = !!v;
-        log('START', 'Wake Lock ' + (ok ? '✓' : '✕') + ' · eesti hääl ' + (v ? '✓' : '✕'));
+        log('START', 'Wake Lock ' + (ok ? '✓' : '✕') + (DRIVE.VOICE ? ' · eesti hääl ' + (v ? '✓' : '✕') : ''));
 
         evaluate();
       });
