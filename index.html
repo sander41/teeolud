@@ -301,6 +301,10 @@
   .b-quiet.q-ice .b-word  { color: var(--q-ice); }
   .b-quiet.q-warn .b-word { color: var(--q-warn); }
   .b-quiet.q-none .b-word { color: var(--q-none); }
+  /* While driving, hide the planning page underneath so nothing white shows at the edges */
+  body.driving > *:not(#drive) { visibility: hidden; }
+  /* Home Screen app has no Safari bars: fill the whole screen */
+  @media (display-mode: standalone) { #drive { bottom: 0; height: auto; } }
   .b-empty { background: transparent; border: 1px dashed var(--line); color: var(--fg3); }
   /* Top row: compact weather card | current electronic sign */
   .d-toprow { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 6px; min-height: 0; }
@@ -1119,7 +1123,7 @@
     GPS_LOST_MS:        2 * 60 * 1000,  // no fix for 2 min → no data
     DATA_REFRESH_MS:    5 * 60 * 1000,  // re-fetch Tarktee every 5 min
     DATA_MAX_AGE_MS:    30 * 60 * 1000, // download older than 30 min → no data
-    STATION_MAX_AGE_MS: 30 * 60 * 1000, // a station reading older than this is ignored
+    STATION_MAX_AGE_MS: 45 * 60 * 1000, // a station reading older than this is ignored
     TICK_MS:            15 * 1000,      // re-check ages / grey state
     MIN_SPEED_MS:       2,              // below ~7 km/h use route average speed
     SIM_INTERVAL_MS:    3000,           // simulation: move every 3 s
@@ -1885,6 +1889,7 @@
     applyTheme(getTheme());
     document.getElementById('drive').classList.add('on');
     document.body.style.overflow = 'hidden';
+    document.body.classList.add('driving');
 
     var orig = 'Minu asukoht';
     log('START', (drv.sim ? 'SIM' : 'GPS') + ' · ' + orig + ' → ' + (currentRoute.destName || '') + ' ' +
@@ -1931,6 +1936,7 @@
     if (drv.wakeLock) { try { drv.wakeLock.release(); } catch (e) {} drv.wakeLock = null; }
     document.getElementById('drive').classList.remove('on');
     document.body.style.overflow = '';
+    document.body.classList.remove('driving');
     setChrome(null);
   }
 
