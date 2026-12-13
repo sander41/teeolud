@@ -1823,7 +1823,8 @@
     SNAP_M:         40,      // a road counts as "yours" within 40 m (+ GPS accuracy, max 30 m)
     MIN_SPEED_MS:   15 / 3.6,// new road / new route only when driving at least 15 km/h
     HEADING_MOVE_M: 30,      // direction from two positions at least 30 m apart
-    RETRY_MOVE_M:   150      // off a numbered road: look again after moving 150 m
+    RETRY_MOVE_M:   150,     // off a numbered road: look again after moving 150 m
+    MIN_ROAD_M:     500      // a road whose remaining route is shorter (ramp) isn't taken
   };
   var roadEndCache = {};
   function bearingDeg(lat1, lng1, lat2, lng2) {
@@ -1921,16 +1922,24 @@
       }
       var ends = await roadEnds(road.nr), from = [c.longitude, c.latitude];
       var tries = await Promise.all(ends.map(function (e) { return getRoute(from, e).catch(function () { return null; }); }));
+      // Which end: the route must start in your direction, and — because a route to the end behind
+      // you can also start ahead and U-turn at the next interchange — the end itself must lie ahead.
       var pick = null;
       tries.forEach(function (rd, i) {
         if (!rd || !rd.features || !rd.features[0]) return;
         var co = rd.features[0].geometry.coordinates, b = routeStartBearing(co);
-        var diff = b == null ? 180 : angleDiff(b, drv.heading);
+        var startDiff = b == null ? 180 : angleDiff(b, drv.heading);
+        var endDiff = angleDiff(bearingDeg(c.latitude, c.longitude, ends[i][1], ends[i][0]), drv.heading);
         var len = rd.features[0].properties.summary.distance;
-        if (len < 300) diff += 90;                         // already at this end
-        if (!pick || diff < pick.diff) pick = { diff: diff, rd: rd };
+        var score = startDiff + 0.5 * endDiff + (len < 300 ? 90 : 0);
+        if (!pick || score < pick.score) pick = { score: score, rd: rd, len: len };
       });
       if (!pick) throw new Error('marsruut tee lõppu puudub');
+      if (pick.len < ROAD.MIN_ROAD_M) {   // interchange ramp or a road that ends right here: keep looking
+        log('TEE', 'lühike tee ' + road.nr + ' ' + road.name + ' (' + Math.round(pick.len) + ' m) – otsin edasi');
+        drv.roadState = 'noroad'; clearRoute();
+        return;
+      }
       await applyRoute(pick.rd, road, why);
       drv.roadState = 'road';
     } catch (e) {
@@ -1963,8 +1972,8 @@
     log('TEE', (road.nr != null ? 'MAANTEE ' : 'SIHTKOHT ') + currentRoute.destName + ' · ' + (road.nr != null ? 'lõpuni ' : '') +
         Math.round(currentRoute.total / 1000) + ' km' +
         (why ? ' (' + why + ')' : '') + '\n' + logStations());
-    logData(why === 'start' ? 'algne' : 'uus tee');
     await filterCamsByDirection(currentRoute);
+    logData(why === 'start' ? 'algne' : 'uus tee');
     evaluate();
   }
 
