@@ -1850,6 +1850,9 @@
     }
     return best;
   }
+  function isConnector(at) {
+    return at.road_type === 'CONNECTING_ROAD' || /ühendustee|(^|\s)ring$/i.test(String(at.road_name || '').trim());
+  }
   // The numbered road under you (matching your direction), or null
   async function roadUnder(lat, lng, acc, heading) {
     var P = wgs84ToLcc3301(lat, lng), R0 = ROAD.SNAP_M + Math.min(acc || 0, 30);
@@ -1860,6 +1863,9 @@
     var best = null;
     (d.features || []).forEach(function (f) {
       if (!f.geometry || !f.geometry.paths || f.attributes.road_nr == null) return;
+      // Interchange connectors and ramps ("Ühendustee", "1. Topi ring") are never "your road":
+      // the route to their far end goes somewhere else (seen 19 Dec: 3540 1. Saku ühendustee 14 km)
+      if (isConnector(f.attributes)) return;
       f.geometry.paths.forEach(function (path) {
         var si = segInfo(P.x, P.y, path); if (!si || si.d > R0) return;
         var diff = heading == null ? 0 : Math.min(angleDiff(si.brg, heading), angleDiff((si.brg + 180) % 360, heading));
