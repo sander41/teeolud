@@ -789,6 +789,7 @@
     VMS_MAX_AGE_MS:  60 * 60 * 1000,   // sign data older than 1 h is ignored
     VMS_HOLD_M:      20000,            // a passed sign stays "current" for up to 20 km
     VMS_END_M:       2000,             // ...but the last sign of a section only for 2 km
+    VMS_BEHIND_M:    2000,             // on joining a road: the sign at the on-ramp, at most 2 km back
     // Sign angle = driving direction it serves (checked on Tarktee: road 4 km 124.7,
     // angle 184 → southbound shows 50, angle 2 → northbound shows 70).
     VMS_ANGLE_OFFSET: 0,
@@ -847,6 +848,90 @@
     try { out.accidents = (await fetchLayer(TARKTEE_ACCIDENT_URLS)).features; } catch (e) {}
     return out;
   }
+  // ─── Sign already behind you when you join a road ─────────────────────────
+  // The route starts where you are, so a gantry you joined after is not on it and the sign card
+  // stayed empty until the next one (23 Dec: roads 11 and 2). On a numbered road, find the last sign
+  // behind you on that road (by road km) serving your direction and put it before the route start.
+  var kmAreaCache = {};
+  async function kmPostsAround(nr, x, y, r) {
+    var key = nr + ':' + Math.round(x / 50) + ':' + Math.round(y / 50) + ':' + r;
+    if (kmAreaCache[key]) return kmAreaCache[key];
+    var env = JSON.stringify({ xmin: x - r, ymin: y - r, xmax: x + r, ymax: y + r, spatialReference: { wkid: 3301 } });
+    var url = KM_POSTS_URL + '?where=' + encodeURIComponent('road_nr=' + nr) + '&geometry=' + encodeURIComponent(env) +
+              '&geometryType=esriGeometryEnvelope&inSR=3301&spatialRel=esriSpatialRelIntersects&outFields=km&outSR=3301&f=json';
+    var d = await (await fetchFrom('Kilomeetripostid (Tarktee)', url)).json();
+    return (kmAreaCache[key] = (d.features || []).filter(function (f) { return f.geometry && typeof f.attributes.km === 'number'; }));
+  }
+  function signFresh(a, now) {
+    return a.last_import_successful === 1 && a.data_retrieved_at && now - a.data_retrieved_at <= WARN.VMS_MAX_AGE_MS;
+  }
+  // Driving direction of the road at a sign: from the km post below to the one above (reversed if km falls)
+  async function roadBearingAt(nr, g, km, up) {
+    var lo = null, hi = null;
+    (await kmPostsAround(nr, g.x, g.y, 1200)).forEach(function (p) {
+      var k = p.attributes.km;
+      if (k <= km && (!lo || k > lo.attributes.km)) lo = p;
+      if (k > km && (!hi || k < hi.attributes.km)) hi = p;
+    });
+    if (!lo || !hi) return null;
+    var a = lcc3301ToWgs84(lo.geometry.x, lo.geometry.y), b = lcc3301ToWgs84(hi.geometry.x, hi.geometry.y);
+    var br = bearingDeg(a[0], a[1], b[0], b[1]);
+    return up ? br : (br + 180) % 360;
+  }
+  async function findSignBehind(rawVms, route) {
+    route.behind = null;
+    var nr = route.roadNr; if (nr == null) return;
+    var c0 = route.coords[0], me = wgs84ToLcc3301(c0[1], c0[0]), pts = [];
+    // Your road km, and whether km grows the way you drive, from km posts on the route just ahead
+    (await kmPostsAround(nr, me.x, me.y, 1600)).forEach(function (f) {
+      var ll = lcc3301ToWgs84(f.geometry.x, f.geometry.y), r = stationDistToRoute(ll[0], ll[1], route.coords);
+      var al = alongFromIdx(route, r.routeIdx);
+      if (r.distM <= 100 && al > 20) pts.push({ along: al, km: f.attributes.km });
+    });
+    pts.sort(function (x, y) { return x.along - y.along; });
+    if (pts.length < 2 || pts[pts.length - 1].km === pts[0].km) return;
+    var up = pts[pts.length - 1].km > pts[0].km;
+    var myKm = pts[0].km + (up ? -1 : 1) * pts[0].along / 1000;
+    var now = Date.now(), cands = [];
+    rawVms.forEach(function (f) {
+      var a = f.attributes;
+      if (!f.geometry || String(a.road_nr) !== String(nr) || typeof a.road_km !== 'number' || !signFresh(a, now)) return;
+      var d = up ? myKm - a.road_km : a.road_km - myKm;
+      if (d > 0.05 && d * 1000 <= WARN.VMS_BEHIND_M) cands.push({ f: f, d: d });
+    });
+    cands.sort(function (x, y) { return x.d - y.d; });
+    for (var i = 0; i < cands.length && i < 8; i++) {
+      var a = cands[i].f.attributes, ok = a.angle == null;
+      if (!ok) {
+        var travel = await roadBearingAt(nr, cands[i].f.geometry, a.road_km, up);
+        if (travel == null) continue;
+        ok = angleDiff((a.angle + WARN.VMS_ANGLE_OFFSET) % 360, travel) <= WARN.VMS_ANGLE_TOL;
+      }
+      if (!ok) continue;
+      // One gantry is several records: same road, within 40 m, serving the same way
+      var ids = rawVms.filter(function (o) {
+        var b = o.attributes;
+        return String(b.road_nr) === String(nr) && typeof b.road_km === 'number' && Math.abs(b.road_km - a.road_km) < 0.04 &&
+               (b.angle == null || a.angle == null || angleDiff(b.angle, a.angle) <= WARN.VMS_ANGLE_TOL);
+      }).map(function (o) { return o.attributes.objectid; });
+      route.behind = { ids: ids, along: -Math.round(cands[i].d * 1000) };
+      return;
+    }
+  }
+  // Put the sign behind you (fresh values on every data refresh) in front of the route's signs
+  function withSignBehind(rawVms, route, signs) {
+    signs = signs.filter(function (s) { return !s.behind; });
+    var bh = route.behind, now = Date.now();
+    if (!bh || (signs[0] && signs[0].along < 60)) return signs;
+    var recs = rawVms.filter(function (f) { return bh.ids.indexOf(f.attributes.objectid) >= 0 && signFresh(f.attributes, now); });
+    if (!recs.length) return signs;
+    var a = Object.assign({}, recs[0].attributes);
+    recs.forEach(function (f) {
+      if (a.speed_limit == null && f.attributes.speed_limit != null) a.speed_limit = f.attributes.speed_limit;
+      if (!a.warning && f.attributes.warning) a.warning = f.attributes.warning;
+    });
+    return [{ a: a, along: bh.along, off: 0, id: 'v' + a.objectid, behind: true }].concat(signs);
+  }
   function matchWarnings(raw, route) {
     var coords = route.coords, now = Date.now();
     var signs = [], waze = [], dirOk = 0, dirOther = 0;
@@ -885,7 +970,7 @@
       }
       merged.push({ a: Object.assign({}, sg.a), along: sg.along, off: sg.off, id: sg.id });
     });
-    signs = merged;
+    signs = withSignBehind(raw.vms, route, merged);
     waze.sort(function (x, y) { return x.along - y.along; });
     // Accidents and road-user reports along the route
     var events = [];
@@ -925,7 +1010,7 @@
   }
 
   // ─── Speed camera direction ────────────────────────────────────────────────
-  // Tarktee "direction": "1" = traffic towards increasing road km, "2" = towards decreasing km
+  // Tarktee "direction": "1" = traffic towards increasing road km, "2" = towards decreasing km, "3" = both
   // (verified 5 Dec 2026 with Sander: Saku–Laagri km 0.9, dir 2, measures traffic towards Saku = km 0).
   // Which way the route runs along the road is found from the kilometre posts next to the camera.
   var KM_POSTS_URL = 'https://tarktee.ee/tarktee/rest/services/tram/kilometer_points/MapServer/0/query';
@@ -956,7 +1041,8 @@
         });
         if (votes) up = votes > 0;
       } catch (e) {}
-      if (up === null || (dir !== '1' && dir !== '2')) { cm.dirNote = '?'; unknown++; kept.push(cm); }
+      if (dir === '3') { cm.dirNote = '✓'; kept.push(cm); }   // "3" = both directions (Puhu, 23 Dec)
+      else if (up === null || (dir !== '1' && dir !== '2')) { cm.dirNote = '?'; unknown++; kept.push(cm); }
       else if ((dir === '1') === up) { cm.dirNote = '✓'; kept.push(cm); }
       else other++;
     }
@@ -1342,6 +1428,16 @@
     var r = Math.round(t);
     return (r < 0 ? '−' + Math.abs(r) : r > 0 ? '+' + r : '0') + '°';
   }
+  // The condition word shown on the cards (and written to the log): precipitation, else road surface
+  function condWord(a, c) {
+    var st = String(a.road_status || '').toUpperCase();
+    var pt = String(a.precipitation_type || '').toUpperCase();
+    return (c.kind === 'precip' || c.frozen) ? precipWord(pt).toLowerCase() : (surfaceWord(st) || 'teeseis teadmata');
+  }
+  function condLog(u) {
+    var a = u.st.attributes, rt = a.road_temp != null ? parseFloat(a.road_temp) : null;
+    return u.c.level === 'NONE' && !u.c.stale ? 'andmeid pole' : condWord(a, u.c) + ' ' + fmtTempShort(rt) + (u.c.stale ? ' · ' + fmtAgeMin(u.c.ageMin) : '');
+  }
   function fmtKm(m) { var km = Math.round(m / 1000); return km < 1 ? '&lt;1 km' : km + ' km'; }
 
   var QUIET_CLASS = { ICE: 'q-ice', CAUTION: 'q-warn', NONE: 'q-none' };
@@ -1400,24 +1496,18 @@
     else if (level === 'NONE' && !stale) what = !a.measurement_time ? (row ? 'andmeid pole' : 'mõõtmised puuduvad')
       : row ? fmtAge(a.measurement_time).replace(' tagasi', ' vana')      // one-line rows: "Kärevere · 2 h vana"
       : 'mõõdetud ' + fmtAge(a.measurement_time);
-    else {   // road condition is shown on every block, good ones included
-      var st = String(a.road_status || '').toUpperCase();
-      var pt = String(a.precipitation_type || '').toUpperCase();
-      what = (c.kind === 'precip' || c.frozen) ? precipWord(pt).toLowerCase()
-           : (surfaceWord(st) || 'teeseis teadmata');
-    }
-    // Top block: line 1 the condition, line 2 "Tõrenurme" (old data: "Luige · 52 min").
-    // Rows: condition only, no station name ("märg", old data: "52 min · märg").
+    else what = condWord(a, c);   // road condition is shown on every block, good ones included
+    // Top block: line 1 the condition as big as km and temperature, line 2 small "Tõrenurme"
+    // (old data: "Luige · 52 min"). Rows: condition only; old data stays grey without the age (23 Dec).
     var age = stale ? fmtAgeMin(c.ageMin) : '';
     var detEl = q('.b-det');
     if (row) {   // one line: text is cut with an ellipsis instead of shrinking
-      var dt = esc([age, what].filter(Boolean).join(' · ') || name);
+      var dt = esc(what || name);
       if (detEl.dataset.t !== dt) { detEl.innerHTML = dt; detEl.dataset.t = dt; }
       detEl.style.fontSize = det + 'px';
       return;
     }
-    // line 1: road condition, line 2: station name (+ age of old data)
-    setFit(detEl, esc((what || name).slice(0, 30)), det, 13);
+    setFit(detEl, esc((what || name).slice(0, 30)), what ? dist : det, 13);
     setFit(q('.b-cond'), what ? esc([name, age].filter(Boolean).join(' · ').slice(0, 30)) : '', det, 13);
   }
 
@@ -1585,8 +1675,10 @@
       log('EKRAAN', grey ? 'hall · ' + grey : 'hall läbi');
       drv.greyLogged = grey;
     }
-    var topSig = top ? (top.st.attributes.site_name || 'Jaam') + ' (' + LEVEL_LOG[grey ? 'NONE' : top.c.level] + ')' : 'jaamu pole';
+    var topSig = top ? (top.st.attributes.site_name || 'Jaam') + ' (' + LEVEL_LOG[grey ? 'NONE' : top.c.level] + ' · ' + condLog(top) + ')' : 'jaamu pole';
     if (topSig !== drv.topLogged) { log('EKRAAN', 'üleval ' + topSig); drv.topLogged = topSig; }
+    var rowSig = rest.slice(0, 2).map(function (u) { return (u.st.attributes.site_name || 'Jaam') + ' ' + condLog(u); }).join(' · ');
+    if (!grey && rowSig && rowSig !== drv.rowsLogged) { log('EKRAAN', 'read ' + rowSig); drv.rowsLogged = rowSig; }
     if (gpsLost && drv.lastFixAt && !drv.gpsLostLogged) {
       log('GPS', 'KADUNUD (viimane ' + hms(drv.lastFixAt) + ')');
       drv.gpsLostLogged = true;
@@ -1981,6 +2073,12 @@
     await filterCamsByDirection(currentRoute);
     logData(why === 'start' ? 'algne' : 'uus tee');
     evaluate();
+    var route = currentRoute, vms = results[2].vms;
+    findSignBehind(vms, route).then(function () {
+      if (route !== currentRoute || !route.behind) return;
+      routeSigns = withSignBehind(vms, route, routeSigns);
+      evaluate();
+    }).catch(function () {});
   }
 
   // ─── Data refresh ────────────────────────────────────────────────────────
